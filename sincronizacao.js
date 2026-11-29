@@ -48,7 +48,28 @@ const Sincronizacao = (() => {
     else aoMudarStatus(Dados.meta().pendentes.length ? 'guardado' : 'ok');
   }
 
+  // Baixa TUDO de novo do servidor (todos os registros e todas as imagens)
+  // e reenvia o que este aparelho tem. Serve para "consertar" um aparelho
+  // que ficou sem alguma imagem ou dado.
+  async function tudoDeNovo() {
+    const m = Dados.meta();
+    m.ultimaSync = 0;
+    Dados.salvarMeta(m);
+    Dados.marcarTodosPendentes();
+    await agora();
+  }
+
+  // Versão dos dados: quando sobe, todo aparelho faz UMA sincronização
+  // completa sozinho na próxima vez que abrir o app.
+  const VERSAO_DADOS = 2;
+
   function iniciar() {
+    if ((Dados.meta().versaoDados || 0) < VERSAO_DADOS) {
+      const m = Dados.meta();
+      m.versaoDados = VERSAO_DADOS;
+      m.ultimaSync = 0;
+      Dados.salvarMeta(m);
+    }
     Dados.quandoMudar(() => aoMudarStatus(Dados.meta().pendentes.length ? 'guardado' : 'ok'));
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Conta.logado()) seVenceu(); });
     window.addEventListener('online', () => seVenceu());
@@ -56,5 +77,5 @@ const Sincronizacao = (() => {
     seVenceu(); // aparelho novo (nunca sincronizou) cai aqui e sincroniza na hora
   }
 
-  return { configurar, iniciar, agora, proxima };
+  return { configurar, iniciar, agora, proxima, tudoDeNovo };
 })();

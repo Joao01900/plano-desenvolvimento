@@ -132,6 +132,57 @@ const Dados = (() => {
     salvar({ ...f, status, assistidoEm: status === 'assistido' ? (f.assistidoEm || hoje()) : null });
   }
 
+  // ---- Séries ----
+  // serie → { id, tipo:'serie', titulo, criador, generos, ano, nota, status:'assistir'|'assistindo'|'assistido',
+  //           temporadas:'1:10,2:8', temporada, episodio, inicio, fim }
+  // temporada/episodio = o último episódio que você assistiu (0 = ainda não começou)
+  const temporadasDe = (s) => (s.temporadas || '').split(',').filter(Boolean).map((x) => { const [n, e] = x.split(':').map(Number); return { n, eps: e }; });
+  const totalEpisodios = (s) => temporadasDe(s).reduce((t, x) => t + x.eps, 0);
+  function episodiosVistos(s) {
+    if (s.status === 'assistido') return totalEpisodios(s);
+    let vistos = 0;
+    for (const t of temporadasDe(s)) {
+      if (t.n < s.temporada) vistos += t.eps;
+      else if (t.n === s.temporada) vistos += Math.min(s.episodio, t.eps);
+    }
+    return vistos;
+  }
+  const porcentagemSerie = (s) => { const t = totalEpisodios(s); return t ? Math.min(100, Math.round((episodiosVistos(s) / t) * 100)) : (s.status === 'assistido' ? 100 : 0); };
+  const series = (status) => listar('serie', (x) => !status || x.status === status).sort((a, b) => b.atualizadoEm - a.atualizadoEm);
+  function comStatusSerie(x, status) {
+    const n = { ...x, status };
+    if (status === 'assistindo') { n.inicio = x.inicio || hoje(); n.fim = null; }
+    if (status === 'assistido') { n.inicio = x.inicio || hoje(); n.fim = hoje(); const t = temporadasDe(x).at(-1); if (t) { n.temporada = t.n; n.episodio = t.eps; } }
+    if (status === 'assistir') { n.fim = null; }
+    return n;
+  }
+  const novaSerie = (dados) => salvar(comStatusSerie({ id: novoId(), tipo: 'serie', titulo: '', criador: '', generos: '', ano: 0, nota: 0, temporadas: '', temporada: 0, episodio: 0, inicio: null, fim: null, ...dados }, dados.status || 'assistir'));
+  const mudarStatusSerie = (id, status) => registros[id] && salvar(comStatusSerie(registros[id], status));
+  // Marca até onde você assistiu. Começou a ver? Vai para "Assistindo". Viu o último? "Assistidas".
+  function marcarEpisodio(id, temporada, episodio) {
+    const x = registros[id];
+    if (!x) return;
+    const temps = temporadasDe(x);
+    const t = temps.find((y) => y.n === temporada);
+    episodio = Math.max(0, Math.min(episodio, t ? t.eps : episodio));
+    let n = { ...x, temporada, episodio };
+    const ultima = temps.at(-1);
+    if (ultima && temporada === ultima.n && episodio >= ultima.eps) n = comStatusSerie(n, 'assistido');
+    else if ((temporada > 0 && episodio > 0) && x.status !== 'assistindo') n = comStatusSerie(n, 'assistindo');
+    salvar(n);
+  }
+  // Avança 1 episódio (passa para a próxima temporada quando acaba a atual)
+  function proximoEpisodio(id) {
+    const x = registros[id];
+    if (!x) return;
+    const temps = temporadasDe(x);
+    if (!temps.length) return;
+    let ti = temps.findIndex((y) => y.n === x.temporada);
+    if (ti < 0) { marcarEpisodio(id, temps[0].n, 1); return; }
+    if (x.episodio < temps[ti].eps) marcarEpisodio(id, x.temporada, x.episodio + 1);
+    else if (ti + 1 < temps.length) marcarEpisodio(id, temps[ti + 1].n, 1);
+  }
+
   // ---- Sequência de dias (🔥) ----
   // Um dia conta se você marcou pelo menos 1 item daquele tipo nele.
   // Se hoje ainda não marcou nada, a sequência de ontem continua "viva"
@@ -231,6 +282,7 @@ const Dados = (() => {
     salvar, apagar, obter, itensDoStatus, novoItem,
     doDia, feitoHoje, progresso, adicionarDoDia, marcar, treinoFeito, marcarTreino, conteudoEstudado, marcarConteudo, progressoMaterias, sequencia,
     filmes, novoFilme, mudarStatusFilme,
+    series, novaSerie, mudarStatusSerie, marcarEpisodio, proximoEpisodio, temporadasDe, totalEpisodios, episodiosVistos, porcentagemSerie,
     livros, novoLivro, mudarStatusLivro, statusLivro, paginaAtual, porcentagem, diasLendo, notasDoLivro, novaNota, apagarLivro,
     imagem, guardarImagem,
     pendentesParaEnviar, confirmarEnvio, aplicarDoServidor, marcarTodosPendentes, limparTudo,

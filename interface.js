@@ -92,7 +92,11 @@
       ? `${livro.titulo} — pág. ${Dados.paginaAtual(livro)} de ${livro.totalPaginas} (${Dados.porcentagem(livro)}%) · ${Dados.diasLendo(livro)} dia(s)`
       : 'Toque para colocar o livro que você está lendo';
     const nA = Dados.filmes('assistir').length, nV = Dados.filmes('assistido').length;
-    $('progresso-filmes').textContent = nA || nV ? `${nA} para assistir · ${nV} assistido(s)` : 'Toque para adicionar filmes';
+    const sA = Dados.series('assistindo')[0];
+    const partes = [];
+    if (nA || nV) partes.push(`${nA} filme(s) na lista · ${nV} visto(s)`);
+    if (sA) partes.push(`${sA.titulo}: T${sA.temporada}E${sA.episodio}`);
+    $('progresso-filmes').textContent = partes.length ? partes.join(' — ') : 'Toque para adicionar filmes e séries';
 
     for (const s of Object.keys(NOMES_STATUS)) {
       const n = Dados.itensDoStatus(s).length;
@@ -389,7 +393,7 @@
   });
 
   // ---------- Filmes ----------
-  $('banner-filmes').addEventListener('click', () => { abaFilmes = 'assistir'; modoFilmes = 'lista'; desenharFilmes(); abrir('filmes'); });
+  $('banner-filmes').addEventListener('click', () => { abaFilmes = 'assistir'; modoFilmes = 'lista'; modoSeries = 'lista'; desenharMidia(); abrir('filmes'); });
   let abaFilmes = 'assistir';    // assistir | assistido
   let modoFilmes = 'lista';      // lista | detalhe | form
   let filmeAberto = null;
@@ -435,7 +439,9 @@
     $('filme-detalhe').hidden = modoFilmes !== 'detalhe';
     $('form-filme').hidden = modoFilmes !== 'form';
     $('btn-novo-filme').hidden = modoFilmes !== 'lista';
-    telas.filmes.querySelector('.abas').hidden = modoFilmes !== 'lista';
+    $('abas-filmes').hidden = modoFilmes !== 'lista';
+    $('seg-tipo-midia').hidden = modoFilmes !== 'lista';
+    $('btn-novo-filme').textContent = '+ Filme';
     for (const st of ['assistir', 'assistido']) $(`conta-${st}`).textContent = Dados.filmes(st).length || '';
     document.querySelectorAll('.aba-filmes').forEach((a) => a.classList.toggle('ativa', a.dataset.status === abaFilmes));
     if (modoFilmes === 'lista') {
@@ -465,7 +471,11 @@
   }
 
   $('btn-voltar-filmes').addEventListener('click', () => {
-    if (modoFilmes !== 'lista') { modoFilmes = 'lista'; editandoFilme = null; desenharFilmes(); } else voltar();
+    if (tipoMidia === 'series') {
+      if (modoSeries !== 'lista') { modoSeries = 'lista'; editandoSerie = null; desenharMidia(); } else voltar();
+      return;
+    }
+    if (modoFilmes !== 'lista') { modoFilmes = 'lista'; editandoFilme = null; desenharMidia(); } else voltar();
   });
   document.querySelectorAll('.aba-filmes').forEach((a) => a.addEventListener('click', () => { abaFilmes = a.dataset.status; desenharFilmes(); }));
   $('btn-salvar-nota').addEventListener('click', () => {
@@ -509,7 +519,7 @@
     scrollTo(0, 0);
     $('filme-busca').focus();
   }
-  $('btn-novo-filme').addEventListener('click', () => abrirFormFilme(null));
+  $('btn-novo-filme').addEventListener('click', () => (tipoMidia === 'series' ? abrirFormSerie(null) : abrirFormFilme(null)));
   $('btn-editar-filme').addEventListener('click', () => abrirFormFilme(Dados.obter(filmeAberto)));
   $('btn-cancelar-filme').addEventListener('click', () => { modoFilmes = editandoFilme ? 'detalhe' : 'lista'; editandoFilme = null; desenharFilmes(); });
 
@@ -586,6 +596,269 @@
       posterEscolhido = '';
     }
   });
+
+  // ---------- Séries (mesma tela dos filmes, com seletor Filmes | Séries) ----------
+  let tipoMidia = 'filmes';     // filmes | series
+  let abaSeries = 'assistindo'; // assistir | assistindo | assistido
+  let modoSeries = 'lista';
+  let serieAberta = null;
+  let editandoSerie = null;
+  let posterSerie = '';
+  const NOMES_ST_SERIE = { assistir: 'Quero assistir', assistindo: 'Assistindo', assistido: 'Assistida' };
+
+  function desenharMidia() {
+    marcarSegmento('seg-tipo-midia', tipoMidia);
+    const f = tipoMidia === 'filmes';
+    for (const id of ['filmes-lista', 'filme-detalhe', 'form-filme', 'abas-filmes']) if (!f) $(id).hidden = true;
+    for (const id of ['series-lista', 'serie-detalhe', 'form-serie', 'abas-series']) if (f) $(id).hidden = true;
+    if (f) desenharFilmes(); else desenharSeries();
+  }
+  $('seg-tipo-midia').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    tipoMidia = b.dataset.v;
+    if (tipoMidia === 'series' && !Dados.series('assistindo').length) abaSeries = Dados.series('assistir').length ? 'assistir' : 'assistindo';
+    desenharMidia();
+  });
+
+  function cartaoSerie(x) {
+    const c = document.createElement('div');
+    c.className = 'cartao-livro';
+    const capa = document.createElement('div');
+    capa.className = 'capa-livro';
+    const url = Dados.imagem(`capa-${x.id}`);
+    if (url) capa.style.backgroundImage = `url("${url}")`; else capa.textContent = x.titulo.slice(0, 1).toUpperCase();
+    const meio = document.createElement('div');
+    meio.className = 'meio-livro';
+    const nome = document.createElement('h3'); nome.textContent = x.titulo + (x.ano ? ` (${x.ano})` : '');
+    meio.append(nome);
+    if (x.criador) meio.append(linhaInfo('Criador', x.criador));
+    const temps = Dados.temporadasDe(x);
+    if (temps.length) meio.append(linhaInfo('Temporadas', `${temps.length} · ${Dados.totalEpisodios(x)} episódios`));
+    meio.append(linhaInfo('Onde estou', x.status === 'assistido' ? 'Terminei' : x.temporada ? `T${x.temporada} · E${x.episodio}` : 'Não comecei'));
+    if (x.generos) {
+      const g = document.createElement('div'); g.className = 'generos';
+      for (const n of x.generos.split(',').map((y) => y.trim()).filter(Boolean).slice(0, 3)) { const t = document.createElement('span'); t.className = 'genero'; t.textContent = n; g.append(t); }
+      meio.append(g);
+    }
+    const lado = document.createElement('div');
+    lado.className = 'lado-livro';
+    const nota = document.createElement('span');
+    nota.className = 'nota-filme nota-pequena';
+    nota.textContent = x.nota ? `★ ${String(x.nota).replace('.', ',')}` : '★ —';
+    lado.append(nota, anel(Dados.porcentagemSerie(x)));
+    c.append(capa, meio, lado);
+    return c;
+  }
+
+  function desenharSeries() {
+    $('series-lista').hidden = modoSeries !== 'lista';
+    $('serie-detalhe').hidden = modoSeries !== 'detalhe';
+    $('form-serie').hidden = modoSeries !== 'form';
+    $('abas-series').hidden = modoSeries !== 'lista';
+    $('seg-tipo-midia').hidden = modoSeries !== 'lista';
+    $('btn-novo-filme').hidden = modoSeries !== 'lista';
+    $('btn-novo-filme').textContent = '+ Série';
+    for (const st of ['assistir', 'assistindo', 'assistido']) $(`conta-s-${st}`).textContent = Dados.series(st).length || '';
+    document.querySelectorAll('.aba-series').forEach((a) => a.classList.toggle('ativa', a.dataset.status === abaSeries));
+    if (modoSeries === 'lista') {
+      $('titulo-filmes').textContent = 'Séries';
+      const ul = $('lista-series');
+      ul.innerHTML = '';
+      const lista = Dados.series(abaSeries);
+      for (const x of lista) {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.className = 'botao-cartao';
+        b.append(cartaoSerie(x));
+        b.addEventListener('click', () => { serieAberta = x.id; modoSeries = 'detalhe'; aviso($('aviso-serie'), ''); desenharSeries(); scrollTo(0, 0); });
+        li.append(b);
+        ul.append(li);
+      }
+      $('series-vazio').hidden = lista.length > 0;
+      $('series-vazio').textContent = { assistir: 'Nenhuma série na lista. Toque em + Série.', assistindo: 'Nenhuma série em andamento. Toque em + Série.', assistido: 'Nenhuma série terminada ainda.' }[abaSeries];
+    } else if (modoSeries === 'detalhe') {
+      desenharDetalheSerie();
+    }
+  }
+
+  function desenharDetalheSerie() {
+    const x = Dados.obter(serieAberta);
+    if (!x) { modoSeries = 'lista'; desenharSeries(); return; }
+    $('titulo-filmes').textContent = NOMES_ST_SERIE[x.status];
+    const box = $('cartao-serie-detalhe'); box.innerHTML = ''; box.append(cartaoSerie(x));
+    const temps = Dados.temporadasDe(x);
+    const sel = $('serie-temporada');
+    if (document.activeElement !== sel) {
+      sel.innerHTML = '';
+      for (const t of temps) { const o = document.createElement('option'); o.value = t.n; o.textContent = `T${t.n}`; sel.append(o); }
+      sel.value = String(x.temporada || temps[0]?.n || '');
+    }
+    const tSel = temps.find((t) => t.n === Number(sel.value));
+    if (document.activeElement !== $('serie-episodio')) $('serie-episodio').value = x.temporada === Number(sel.value) ? x.episodio : 0;
+    $('serie-de-eps').textContent = tSel ? `de ${tSel.eps}` : 'Sem temporadas. Edite a série e busque de novo.';
+    if (document.activeElement !== $('serie-nota')) $('serie-nota').value = x.nota ? String(x.nota).replace('.', ',') : '';
+    marcarSegmento('seg-status-serie', x.status);
+    // Lista de temporadas: ✓ nas que você terminou, "agora" na atual
+    const ul = $('lista-temporadas');
+    ul.innerHTML = '';
+    for (const t of temps) {
+      const li = document.createElement('li');
+      const feita = x.status === 'assistido' || t.n < x.temporada || (t.n === x.temporada && x.episodio >= t.eps);
+      const atual = !feita && t.n === x.temporada;
+      li.className = `temporada${feita ? ' feita' : ''}${atual ? ' atual' : ''}`;
+      const a = document.createElement('span'); a.textContent = `Temporada ${t.n}`;
+      const b = document.createElement('span'); b.className = 'suave pequeno';
+      b.textContent = atual ? `${x.episodio} de ${t.eps} episódios` : `${t.eps} episódios`;
+      const c = document.createElement('span'); c.className = 'check-ex'; c.textContent = '✓';
+      li.append(c, a, b);
+      ul.append(li);
+    }
+  }
+  $('serie-temporada').addEventListener('change', () => {
+    const x = Dados.obter(serieAberta); if (!x) return;
+    const t = Dados.temporadasDe(x).find((y) => y.n === Number($('serie-temporada').value));
+    $('serie-episodio').value = x.temporada === t?.n ? x.episodio : 0;
+    $('serie-de-eps').textContent = t ? `de ${t.eps}` : '';
+  });
+  function salvarEpisodio() {
+    const x = Dados.obter(serieAberta); if (!x) return;
+    Dados.marcarEpisodio(x.id, Number($('serie-temporada').value), Math.max(0, Math.floor(Number($('serie-episodio').value) || 0)));
+    const n = Dados.obter(x.id);
+    aviso($('aviso-serie'), n.status === 'assistido' ? 'Série terminada! Foi para "Assistidas".' : `T${n.temporada} · E${n.episodio} — ${Dados.episodiosVistos(n)} de ${Dados.totalEpisodios(n)} episódios (${Dados.porcentagemSerie(n)}%)`);
+    abaSeries = n.status;
+    $('serie-episodio').blur();
+    desenharDetalheSerie();
+  }
+  $('btn-salvar-episodio').addEventListener('click', salvarEpisodio);
+  $('serie-episodio').addEventListener('keydown', (e) => { if (e.key === 'Enter') salvarEpisodio(); });
+  $('btn-proximo-ep').addEventListener('click', () => {
+    if (!serieAberta) return;
+    Dados.proximoEpisodio(serieAberta);
+    const n = Dados.obter(serieAberta);
+    aviso($('aviso-serie'), n.status === 'assistido' ? 'Série terminada! Foi para "Assistidas".' : `Agora: T${n.temporada} · E${n.episodio} (${Dados.porcentagemSerie(n)}%)`);
+    abaSeries = n.status;
+    desenharDetalheSerie();
+  });
+  $('btn-salvar-nota-serie').addEventListener('click', () => {
+    const x = Dados.obter(serieAberta); if (!x) return;
+    Dados.salvar({ ...x, nota: lerNota($('serie-nota').value) });
+    aviso($('aviso-serie'), 'Nota salva.');
+    desenharDetalheSerie();
+  });
+  $('seg-status-serie').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || !serieAberta) return;
+    Dados.mudarStatusSerie(serieAberta, b.dataset.v);
+    abaSeries = b.dataset.v;
+    desenharDetalheSerie();
+  });
+  let confirmandoSerie = false;
+  $('btn-apagar-serie').addEventListener('click', () => {
+    if (!serieAberta) return;
+    if (!confirmandoSerie) { confirmandoSerie = true; $('btn-apagar-serie').textContent = 'Toque de novo para apagar'; setTimeout(() => { confirmandoSerie = false; $('btn-apagar-serie').textContent = 'Apagar série'; }, 4000); return; }
+    confirmandoSerie = false; $('btn-apagar-serie').textContent = 'Apagar série';
+    Dados.apagar(serieAberta); serieAberta = null; modoSeries = 'lista'; desenharSeries();
+  });
+
+  function abrirFormSerie(x) {
+    editandoSerie = x ? x.id : null;
+    posterSerie = '';
+    $('titulo-form-serie').textContent = x ? 'Editar série' : 'Nova série';
+    $('serie-busca').value = x ? x.titulo : '';
+    $('serie-titulo').value = x ? x.titulo : '';
+    $('serie-criador').value = x ? x.criador : '';
+    $('serie-generos').value = x ? x.generos : '';
+    $('serie-ano').value = x && x.ano ? x.ano : '';
+    $('serie-temporadas').value = x ? x.temporadas : '';
+    $('serie-nota-form').value = x && x.nota ? String(x.nota).replace('.', ',') : '';
+    $('serie-status').value = x ? x.status : abaSeries;
+    $('rotulo-status-serie').hidden = Boolean(x);
+    $('resultados-serie').innerHTML = '';
+    $('escolhido-serie').hidden = true;
+    aviso($('aviso-busca-serie'), '');
+    modoSeries = 'form';
+    desenharSeries();
+    scrollTo(0, 0);
+    $('serie-busca').focus();
+  }
+  $('btn-editar-serie').addEventListener('click', () => abrirFormSerie(Dados.obter(serieAberta)));
+  $('btn-cancelar-serie').addEventListener('click', () => { modoSeries = editandoSerie ? 'detalhe' : 'lista'; editandoSerie = null; desenharSeries(); });
+
+  async function buscarSerie() {
+    const q = $('serie-busca').value.trim();
+    if (!q) return;
+    const caixa = $('resultados-serie');
+    caixa.innerHTML = '';
+    aviso($('aviso-busca-serie'), 'Procurando…');
+    try {
+      const r = await Conta.pedir(`/series/buscar?q=${encodeURIComponent(q)}`);
+      if (!r.series.length) { aviso($('aviso-busca-serie'), 'Não achei. Tente outro nome (ou o nome original em inglês).', true); return; }
+      aviso($('aviso-busca-serie'), 'Toque na série certa.');
+      for (const f of r.series) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'resultado-filme';
+        const img = document.createElement('div');
+        img.className = 'capa-mini';
+        if (f.poster) img.style.backgroundImage = `url("https://image.tmdb.org/t/p/w154${f.poster}")`;
+        const txt = document.createElement('div');
+        const nT = f.temporadas ? f.temporadas.split(',').length : 0;
+        const t = document.createElement('b'); t.textContent = `${f.titulo}${f.ano ? ` (${f.ano})` : ''}`;
+        const d = document.createElement('span'); d.className = 'suave pequeno';
+        d.textContent = [nT ? `${nT} temporada(s)` : '', f.criador, f.generos].filter(Boolean).join(' · ') || f.original;
+        txt.append(t, d);
+        b.append(img, txt);
+        b.addEventListener('click', () => {
+          $('serie-titulo').value = f.titulo;
+          $('serie-criador').value = f.criador;
+          $('serie-generos').value = f.generos;
+          $('serie-ano').value = f.ano || '';
+          $('serie-temporadas').value = f.temporadas;
+          posterSerie = f.poster;
+          caixa.innerHTML = '';
+          const esc = $('escolhido-serie');
+          esc.hidden = false;
+          esc.innerHTML = '';
+          esc.append(img.cloneNode(), Object.assign(document.createElement('span'), { textContent: `Escolhida: ${nT} temporada(s). Confira e toque em Salvar.` }));
+          aviso($('aviso-busca-serie'), '');
+        });
+        caixa.append(b);
+      }
+    } catch (e) { aviso($('aviso-busca-serie'), e.message, true); }
+  }
+  $('btn-buscar-serie').addEventListener('click', buscarSerie);
+  $('serie-busca').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); buscarSerie(); } });
+
+  $('form-serie').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const temporadas = $('serie-temporadas').value.replace(/\s/g, '');
+    const dados = {
+      titulo: $('serie-titulo').value.trim() || $('serie-busca').value.trim(),
+      criador: $('serie-criador').value.trim(),
+      generos: $('serie-generos').value.trim(),
+      ano: Math.max(0, Math.floor(Number($('serie-ano').value) || 0)),
+      temporadas: /^(\d{1,3}:\d{1,4})(,\d{1,3}:\d{1,4})*$/.test(temporadas) ? temporadas : '',
+      nota: lerNota($('serie-nota-form').value),
+    };
+    if (!dados.titulo) return;
+    const atual = editandoSerie && Dados.obter(editandoSerie);
+    if (atual) serieAberta = Dados.salvar({ ...atual, ...dados }).id;
+    else { const st = $('serie-status').value; serieAberta = Dados.novaSerie({ ...dados, status: st }).id; abaSeries = st; }
+    editandoSerie = null;
+    modoSeries = 'detalhe';
+    desenharSeries();
+    if (posterSerie) {
+      const id = `capa-${serieAberta}`;
+      aviso($('aviso-serie'), 'Puxando a capa…');
+      try {
+        const r = await Conta.pedir('/filmes/capa', { metodo: 'POST', dados: { id, poster: posterSerie } });
+        Dados.guardarImagem(id, r.url);
+        aviso($('aviso-serie'), 'Capa colocada.');
+        desenharSeries();
+      } catch (err) { aviso($('aviso-serie'), err.message, true); }
+      posterSerie = '';
+    }
+  });
+  document.querySelectorAll('.aba-series').forEach((a) => a.addEventListener('click', () => { abaSeries = a.dataset.status; desenharSeries(); }));
 
   // ---------- Buscar capa na internet (Open Library; Google Livros como 2ª tentativa) ----------
   // Grátis e sem chave. A capa escolhida é baixada, reduzida e guardada como as outras imagens.
@@ -1058,6 +1331,12 @@
       + (ultimoStatusSync === 'erro' ? ' A última tentativa falhou.' : '');
   }
   $('btn-sync').addEventListener('click', () => Sincronizacao.agora());
+  $('btn-sync-tudo').addEventListener('click', async () => {
+    aviso($('aviso-sync'), 'Baixando tudo do servidor…');
+    await Sincronizacao.tudoDeNovo();
+    aviso($('aviso-sync'), ultimoStatusSync === 'erro' ? 'Não consegui. Confira a internet e tente de novo.' : 'Pronto: todos os dados e imagens foram baixados de novo.', ultimoStatusSync === 'erro');
+    desenharPrevias();
+  });
   $('btn-copiar').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('campo-link').value); aviso($('aviso-link'), 'Link copiado.'); }
     catch { $('campo-link').select(); aviso($('aviso-link'), 'Não consegui copiar. O link ficou selecionado: copie manualmente.', true); }
@@ -1141,7 +1420,7 @@
     if (!telas.inicio.hidden) desenharInicio();
     else if (!telas.dia.hidden) desenharDia();
     else if (!telas.leitura.hidden && modoLeitura !== 'form') desenharLeitura();
-    else if (!telas.filmes.hidden && modoFilmes !== 'form') desenharFilmes();
+    else if (!telas.filmes.hidden && modoFilmes !== 'form' && modoSeries !== 'form') desenharMidia();
     else if (!telas.config.hidden) desenharPrevias();
   });
 

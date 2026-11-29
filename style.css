@@ -288,5 +288,19 @@ select.campo { appearance: auto; }
 .capa-mini { width: 46px; height: 69px; flex: none; border-radius: 4px; background: var(--bg) center/cover no-repeat; }
 .escolhido-filme { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; font-size: 14px; color: var(--acento); }
 
+/* --- Séries --- */
+.seletor-tipo { margin: 0 0 12px; }
+.seletor-tipo button { flex: 1; }
+.nota-pequena { font-size: 14px; }
+.lista-temporadas { list-style: none; margin: 0 0 14px; padding: 0; }
+.temporada { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--linha); }
+.temporada span:nth-child(2) { flex: 1; font-size: 15px; }
+.temporada .check-ex { width: 24px; height: 24px; font-size: 13px; }
+.temporada.feita .check-ex { background: var(--acento); border-color: var(--acento); color: #fff; }
+.temporada.feita span:nth-child(2) { color: var(--suave); }
+.temporada.atual span:nth-child(2) { font-weight: 600; }
+.temporada.atual .check-ex { border-color: var(--acento); }
+#serie-temporada { width: 80px; font-weight: 600; }
+
 .troca-imagem { display: flex; gap: 14px; align-items: center; margin: 12px 0; }
 .previa { width: 160px; height: 90px; flex: none; border-radius: 10px; background: var(--campo) center/cover; display: grid; place-items: center; font-size: 12px; color: var(--suave); }

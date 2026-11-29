@@ -207,6 +207,10 @@
       <button id="btn-novo-filme" class="btn-texto">+ Filme</button>
     </header>
 
+    <div class="segmentos seletor-tipo" id="seg-tipo-midia">
+      <button data-v="filmes" class="ativo">Filmes</button><button data-v="series">Séries</button>
+    </div>
+
     <div id="filmes-lista">
       <ul id="lista-filmes" class="lista-livros"></ul>
       <p id="filmes-vazio" class="vazio" hidden></p>
@@ -257,7 +261,76 @@
       </div>
     </form>
 
-    <nav class="abas abas-2" aria-label="Filmes">
+    <!-- ===== SÉRIES ===== -->
+    <div id="series-lista" hidden>
+      <ul id="lista-series" class="lista-livros"></ul>
+      <p id="series-vazio" class="vazio" hidden></p>
+    </div>
+
+    <div id="serie-detalhe" hidden>
+      <div id="cartao-serie-detalhe"></div>
+      <h3 class="titulo-notas">Onde você está</h3>
+      <div class="bloco-posicao">
+        <label class="pagina-campo">Temporada <select id="serie-temporada" class="campo campo-pag"></select></label>
+        <label class="pagina-campo">Episódio <input id="serie-episodio" type="number" inputmode="numeric" min="0"></label>
+        <span id="serie-de-eps" class="suave pequeno"></span>
+      </div>
+      <div class="botoes">
+        <button id="btn-salvar-episodio" class="btn-primario">Atualizar</button>
+        <button id="btn-proximo-ep" class="btn-secundario">+1 episódio</button>
+      </div>
+      <p id="aviso-serie" class="aviso" aria-live="polite"></p>
+      <div class="bloco-posicao">
+        <label class="pagina-campo">Sua nota <input id="serie-nota" type="text" inputmode="decimal" maxlength="3" placeholder="0 a 5"></label>
+        <button id="btn-salvar-nota-serie" class="btn-secundario">Salvar nota</button>
+      </div>
+      <div class="segmentos" id="seg-status-serie">
+        <button data-v="assistir">Quero assistir</button><button data-v="assistindo">Assistindo</button><button data-v="assistido">Assistida</button>
+      </div>
+      <h3 class="titulo-notas">Temporadas</h3>
+      <ul id="lista-temporadas" class="lista-temporadas"></ul>
+      <div class="botoes">
+        <button id="btn-editar-serie" class="btn-texto">Editar</button>
+        <button id="btn-apagar-serie" class="btn-texto perigo">Apagar série</button>
+      </div>
+    </div>
+
+    <form id="form-serie" class="bloco" hidden>
+      <h2 id="titulo-form-serie">Nova série</h2>
+      <div class="linha-adicionar">
+        <input id="serie-busca" class="campo" placeholder="Nome da série" autocomplete="off">
+        <button id="btn-buscar-serie" class="btn-primario" type="button">Buscar</button>
+      </div>
+      <p class="suave pequeno">Busque e toque na série certa: o app preenche gênero, criador, ano, capa e as temporadas com os episódios de cada uma.</p>
+      <p id="aviso-busca-serie" class="aviso" aria-live="polite"></p>
+      <div id="resultados-serie" class="resultados-filme"></div>
+      <div id="escolhido-serie" class="escolhido-filme" hidden></div>
+      <label class="rotulo-campo">Nome da série<input id="serie-titulo" class="campo" maxlength="200" required></label>
+      <label class="rotulo-campo">Criador<input id="serie-criador" class="campo" maxlength="200"></label>
+      <div class="dois-campos">
+        <label class="rotulo-campo">Gênero<input id="serie-generos" class="campo" maxlength="200"></label>
+        <label class="rotulo-campo">Ano<input id="serie-ano" class="campo" type="number" inputmode="numeric" min="0"></label>
+      </div>
+      <label class="rotulo-campo">Temporadas e episódios (preenchido pela busca)<input id="serie-temporadas" class="campo" maxlength="400" placeholder="ex.: 1:10,2:8 (temporada:episódios)"></label>
+      <div class="dois-campos">
+        <label class="rotulo-campo">Sua nota (0 a 5)<input id="serie-nota-form" class="campo" type="text" inputmode="decimal" maxlength="3" placeholder="ex.: 4,5"></label>
+        <label class="rotulo-campo" id="rotulo-status-serie">Colocar em
+          <select id="serie-status" class="campo"><option value="assistir">Quero assistir</option><option value="assistindo">Assistindo</option><option value="assistido">Assistidas</option></select>
+        </label>
+      </div>
+      <div class="botoes">
+        <button class="btn-primario" type="submit">Salvar</button>
+        <button id="btn-cancelar-serie" class="btn-texto" type="button">Cancelar</button>
+      </div>
+    </form>
+
+    <nav class="abas" id="abas-series" aria-label="Séries" hidden>
+      <button class="aba aba-series" data-status="assistir"><span>Quero assistir</span><span class="conta-aba" id="conta-s-assistir"></span></button>
+      <button class="aba aba-series" data-status="assistindo"><span>Assistindo</span><span class="conta-aba" id="conta-s-assistindo"></span></button>
+      <button class="aba aba-series" data-status="assistido"><span>Assistidas</span><span class="conta-aba" id="conta-s-assistido"></span></button>
+    </nav>
+
+    <nav class="abas abas-2" id="abas-filmes" aria-label="Filmes">
       <button class="aba aba-filmes" data-status="assistir"><span>Quero assistir</span><span class="conta-aba" id="conta-assistir"></span></button>
       <button class="aba aba-filmes" data-status="assistido"><span>Assistidos</span><span class="conta-aba" id="conta-assistido"></span></button>
     </nav>
@@ -297,7 +370,11 @@
     <div class="bloco">
       <h2>Sincronização</h2>
       <p id="info-sync" class="suave"></p>
-      <button id="btn-sync" class="btn-secundario">Sincronizar agora</button>
+      <div class="botoes">
+        <button id="btn-sync" class="btn-secundario">Sincronizar agora</button>
+        <button id="btn-sync-tudo" class="btn-secundario">Baixar tudo de novo</button>
+      </div>
+      <p id="aviso-sync" class="aviso" aria-live="polite"></p>
     </div>
 
     <div class="bloco">
