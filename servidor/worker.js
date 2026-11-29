@@ -8,7 +8,7 @@
 // =====================================================
 
 const ORIGENS = ['https://joao01900.github.io'];
-const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota', 'filme'];
+const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota', 'filme', 'serie'];
 const IMAGENS = ['treino', 'estudo', 'leitura', 'filmes'];            // banners
 const IMAGEM_EXERCICIO = /^ex-EX\d{2}$/;           // imagens dos exercícios (ex-EX13)
 const IMAGEM_CAPA = /^capa-[A-Za-z0-9]{4,40}$/;     // capas dos livros (capa-<id do livro>)
@@ -88,6 +88,17 @@ function limpar(r) {
       ano: inteiro(r.ano), status: r.status === 'assistido' ? 'assistido' : 'assistir',
       nota: Math.max(0, Math.min(5, Math.round((Number(r.nota) || 0) * 10) / 10)),
       assistidoEm: /^\d{4}-\d{2}-\d{2}$/.test(r.assistidoEm || '') ? r.assistidoEm : null,
+    };
+  }
+  if (r.tipo === 'serie') {
+    // temporadas = "1:10,2:8,3:12" (número da temporada : episódios nela)
+    const temporadas = /^(\d{1,3}:\d{1,4})(,\d{1,3}:\d{1,4}){0,59}$/.test(r.temporadas || '') ? r.temporadas : '';
+    const data = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
+    return {
+      ...base, titulo: texto(r.titulo, 200), criador: texto(r.criador, 200), generos: texto(r.generos, 200),
+      ano: inteiro(r.ano), status: ['assistir', 'assistindo', 'assistido'].includes(r.status) ? r.status : 'assistir',
+      nota: Math.max(0, Math.min(5, Math.round((Number(r.nota) || 0) * 10) / 10)),
+      temporadas, temporada: inteiro(r.temporada), episodio: inteiro(r.episodio), inicio: data(r.inicio), fim: data(r.fim),
     };
   }
   if (r.tipo === 'nota') {
@@ -198,6 +209,28 @@ async function atender(request, env, responder) {
     }));
     return responder({ filmes });
   }
+  // ---------- Séries: busca no TMDB com temporadas e episódios de cada uma ----------
+  if (metodo === 'GET' && pathname === '/series/buscar') {
+    const q = new URL(request.url).searchParams.get('q')?.trim().slice(0, 100);
+    if (!q) return responder({ erro: 'Digite o nome da série.' }, 400);
+    if (!env.TMDB_TOKEN) return responder({ erro: 'A chave do TMDB ainda não foi colocada no servidor.' }, 503);
+    const lista = await tmdb(env, `/search/tv?query=${encodeURIComponent(q)}&language=pt-BR&include_adult=false`);
+    const top = (lista.results || []).slice(0, 6);
+    const series = await Promise.all(top.map(async (f) => {
+      const d = await tmdb(env, `/tv/${f.id}?language=pt-BR`).catch(() => null);
+      // Temporada 0 no TMDB são os "Especiais": fica de fora da conta
+      const temps = (d?.seasons || []).filter((t) => t.season_number > 0 && t.episode_count > 0)
+        .map((t) => `${t.season_number}:${t.episode_count}`).join(',');
+      return {
+        tmdb: f.id, titulo: f.name, original: f.original_name, ano: Number((f.first_air_date || '').slice(0, 4)) || 0,
+        generos: (d?.genres || []).map((g) => g.name).join(', '),
+        criador: (d?.created_by || []).map((c) => c.name).slice(0, 2).join(', '),
+        temporadas: temps, poster: f.poster_path || '',
+      };
+    }));
+    return responder({ series });
+  }
+
   // Baixa o cartaz do TMDB e guarda como a capa do filme (igual às outras imagens)
   if (metodo === 'POST' && pathname === '/filmes/capa') {
     const id = String(dados.id), poster = String(dados.poster || '');
