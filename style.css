@@ -52,6 +52,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, label:focus-w
 .suave { color: var(--suave); }
 .pequeno { font-size: 13px; }
 
+/* --- Sequência de dias (🔥), acima dos banners, à direita --- */
+.linha-sequencias { display: flex; justify-content: flex-end; margin: -4px 0 10px; }
+.sequencias { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--linha); border-radius: 14px; background: var(--campo); }
+.seq { display: flex; align-items: baseline; gap: 4px; padding: 5px 10px; border-radius: 10px; }
+.seq-fogo { font-size: 14px; filter: grayscale(1); opacity: .45; }
+.seq-num { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.seq-rotulo { font-size: 12px; color: var(--suave); }
+.seq.ativa { background: var(--bg); }
+.seq.ativa .seq-fogo { filter: none; opacity: 1; }
+.seq:not(.ativa):not(.zerada) .seq-num { color: var(--suave); } /* tem sequência, mas hoje ainda não contou */
+
 /* --- Banners --- */
 .banner {
   width: 100%; border: 0; text-align: left;
@@ -210,6 +221,29 @@ code { font-size: 13px; background: var(--campo); padding: 1px 5px; border-radiu
 .criterio { margin: 14px 0; font-size: 14px; color: var(--suave); }
 .criterio summary { cursor: pointer; color: var(--acento); }
 .criterio ul { margin: 8px 0 0; padding-left: 20px; }
+
+/* --- Leitura --- */
+.banner-leitura { min-height: 84px; background-color: light-dark(#f3ece0, #221e18); }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; }
+.chip { flex: none; border: 1px solid var(--linha); background: none; border-radius: 99px; padding: 5px 12px; font-size: 13px; white-space: nowrap; }
+.chip.ativo { background: var(--acento); border-color: var(--acento); color: #fff; }
+.chip.lido:not(.ativo) { color: var(--suave); }
+.nome-livro { font-size: 20px; font-weight: 600; margin: 4px 0 0; }
+.pagina-linha { display: flex; align-items: center; gap: 8px; margin: 12px 0 10px; flex-wrap: wrap; }
+.btn-pag { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--linha); background: var(--campo); font-size: 20px; }
+.btn-pag:active { transform: scale(.95); }
+.pagina-campo { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.pagina-campo input, .campo-pag { width: 84px; font: inherit; font-size: 17px; font-weight: 600; text-align: center; color: var(--ink); background: var(--campo); border: 1px solid var(--linha); border-radius: 10px; padding: 7px 6px; }
+.campo-pag { font-size: 14px; font-weight: 400; width: 72px; padding: 5px; }
+#form-livro .campo { margin-bottom: 8px; }
+.titulo-notas { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin: 24px 0 8px; }
+.form-nota textarea { resize: vertical; }
+.form-nota .botoes { justify-content: space-between; }
+.nota { padding: 12px 2px; }
+.nota-topo { display: flex; justify-content: space-between; align-items: center; }
+.nota-topo .pequeno-x { font-size: 18px; padding: 2px 6px; }
+.nota-topo .confirmar { font-size: 12px; color: var(--perigo); }
+.nota-texto { margin: 4px 0 0; white-space: pre-wrap; font-size: 15px; }
 
 .troca-imagem { display: flex; gap: 14px; align-items: center; margin: 12px 0; }
 .previa { width: 160px; height: 90px; flex: none; border-radius: 10px; background: var(--campo) center/cover; display: grid; place-items: center; font-size: 12px; color: var(--suave); }

@@ -41,11 +41,21 @@
       </div>
     </header>
 
+    <div class="linha-sequencias">
+      <div class="sequencias" aria-label="Dias seguidos">
+        <div id="seq-treino" class="seq"><span class="seq-fogo">🔥</span><span class="seq-num"></span><span class="seq-rotulo">Treino</span></div>
+        <div id="seq-estudo" class="seq"><span class="seq-fogo">🔥</span><span class="seq-num"></span><span class="seq-rotulo">Estudo</span></div>
+      </div>
+    </div>
     <button id="banner-treino" class="banner banner-treino">
       <span class="banner-texto"><span class="banner-titulo">Treino do dia</span><span id="progresso-treino" class="banner-sub"></span></span>
     </button>
     <button id="banner-estudo" class="banner banner-estudo">
       <span class="banner-texto"><span class="banner-titulo">Estudo do dia</span><span id="progresso-estudo" class="banner-sub"></span></span>
+    </button>
+
+    <button id="banner-leitura" class="banner banner-leitura">
+      <span class="banner-texto"><span class="banner-titulo">Leitura</span><span id="progresso-leitura" class="banner-sub"></span></span>
     </button>
 
     <div class="secao-titulo"><h2 id="titulo-aba">Pendentes</h2></div>
@@ -100,6 +110,57 @@
       <input id="campo-dia" class="campo" autocomplete="off" maxlength="300" placeholder="Adicionar…" aria-label="Novo item">
       <button class="btn-primario" type="submit">Adicionar</button>
     </form>
+  </section>
+
+  <!-- TELA 2b: leitura (livro, página atual e anotações) -->
+  <section id="tela-leitura" class="tela" hidden>
+    <header class="topo">
+      <button class="btn-icone btn-voltar" aria-label="Voltar">←</button>
+      <h1 class="titulo-menor">Leitura</h1>
+      <button id="btn-novo-livro" class="btn-texto">+ Livro</button>
+    </header>
+
+    <form id="form-livro" class="bloco" hidden>
+      <h2 id="titulo-form-livro">Novo livro</h2>
+      <input id="livro-titulo" class="campo" placeholder="Nome do livro" maxlength="200" required>
+      <input id="livro-autor" class="campo" placeholder="Autor (opcional)" maxlength="200">
+      <input id="livro-total" class="campo" type="number" inputmode="numeric" min="0" placeholder="Total de páginas (opcional)">
+      <div class="botoes">
+        <button class="btn-primario" type="submit">Salvar</button>
+        <button id="btn-cancelar-livro" class="btn-texto" type="button">Cancelar</button>
+      </div>
+    </form>
+
+    <div id="sem-livro" class="vazio" hidden>Nenhum livro ainda. Toque em <b>+ Livro</b> para colocar o que você está lendo.</div>
+
+    <div id="painel-livro" hidden>
+      <div id="chips-livros" class="chips"></div>
+      <h2 id="livro-nome" class="nome-livro"></h2>
+      <p id="livro-info" class="suave pequeno"></p>
+      <div class="pagina-linha">
+        <button id="btn-pag-menos" class="btn-pag" aria-label="Voltar uma página">−</button>
+        <label class="pagina-campo">Página <input id="livro-pagina" type="number" inputmode="numeric" min="0"></label>
+        <button id="btn-pag-mais" class="btn-pag" aria-label="Avançar uma página">+</button>
+        <span id="livro-de" class="suave pequeno"></span>
+      </div>
+      <span class="barra"><span id="barra-livro" class="barra-cheia"></span></span>
+      <div class="botoes">
+        <button id="btn-livro-lido" class="btn-secundario"></button>
+        <button id="btn-editar-livro" class="btn-texto">Editar</button>
+        <button id="btn-apagar-livro" class="btn-texto perigo">Apagar livro</button>
+      </div>
+
+      <h3 class="titulo-notas">Anotações do livro</h3>
+      <form id="form-nota" class="form-nota">
+        <textarea id="nota-texto" class="campo" rows="3" maxlength="5000" placeholder="O que você tirou do livro…"></textarea>
+        <div class="botoes">
+          <label class="pequeno suave">pág. <input id="nota-pagina" class="campo campo-pag" type="number" inputmode="numeric" min="0"></label>
+          <button class="btn-primario" type="submit">Anotar</button>
+        </div>
+      </form>
+      <ul id="lista-notas" class="lista"></ul>
+      <p id="notas-vazio" class="vazio" hidden>Nenhuma anotação ainda.</p>
+    </div>
   </section>
 
   <!-- TELA 3: item (projeto / objetivo / ideia) -->

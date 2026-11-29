@@ -37,8 +37,7 @@ const Dados = (() => {
   const salvarMeta = (m) => gravar(CHAVE_META, m);
 
   const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  const hoje = () => {
-    const d = new Date();
+  const hoje = (d = new Date()) => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
@@ -81,6 +80,32 @@ const Dados = (() => {
     }
     const lista = doDia(tipo);
     return { feitos: lista.filter(feitoHoje).length, total: lista.length };
+  }
+
+  // ---- Leitura: livros e anotações ----
+  // livro → { id, tipo:'livro', titulo, autor, pagina, total, lido }
+  // nota  → { id, tipo:'nota', livroId, texto, pagina }
+  const livros = () => listar('livro').sort((a, b) => (a.lido - b.lido) || (b.atualizadoEm - a.atualizadoEm));
+  const novoLivro = (dados) => salvar({ id: novoId(), tipo: 'livro', titulo: '', autor: '', pagina: 0, total: 0, lido: false, ...dados });
+  const notasDoLivro = (livroId) => listar('nota', (n) => n.livroId === livroId).sort((a, b) => b.criadoEm - a.criadoEm);
+  const novaNota = (livroId, texto, pagina) => salvar({ id: novoId(), tipo: 'nota', livroId, texto, pagina });
+  function apagarLivro(id) {
+    notasDoLivro(id).forEach((n) => apagar(n.id));
+    apagar(id);
+  }
+
+  // ---- Sequência de dias (🔥) ----
+  // Um dia conta se você marcou pelo menos 1 item daquele tipo nele.
+  // Se hoje ainda não marcou nada, a sequência de ontem continua "viva"
+  // até a meia-noite (fezHoje = false avisa isso na tela).
+  function sequencia(tipo) {
+    const dias = new Set(Object.values(registros).filter((r) => r.tipo === tipo && !r.apagado && r.feitoEm).map((r) => r.feitoEm));
+    const d = new Date();
+    const fezHoje = dias.has(hoje(d));
+    if (!fezHoje) d.setDate(d.getDate() - 1);
+    let dias_seguidos = 0;
+    while (dias.has(hoje(d))) { dias_seguidos++; d.setDate(d.getDate() - 1); }
+    return { dias: dias_seguidos, fezHoje };
   }
 
   // ---- Grade de estudos (vem do EstudoPlano) ----
@@ -166,7 +191,8 @@ const Dados = (() => {
   return {
     meta, salvarMeta, hoje, quandoMudar,
     salvar, apagar, obter, itensDoStatus, novoItem,
-    doDia, feitoHoje, progresso, adicionarDoDia, marcar, treinoFeito, marcarTreino, conteudoEstudado, marcarConteudo, progressoMaterias,
+    doDia, feitoHoje, progresso, adicionarDoDia, marcar, treinoFeito, marcarTreino, conteudoEstudado, marcarConteudo, progressoMaterias, sequencia,
+    livros, novoLivro, notasDoLivro, novaNota, apagarLivro,
     imagem, guardarImagem,
     pendentesParaEnviar, confirmarEnvio, aplicarDoServidor, marcarTodosPendentes, limparTudo,
   };

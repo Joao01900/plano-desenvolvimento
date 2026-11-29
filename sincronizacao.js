@@ -3,7 +3,7 @@
 // Mantém PC e celular iguais. Num pedido só: envia o que mudou
 // aqui e recebe o que mudou lá.
 // Quando: ao abrir, ao voltar para o app, 2 segundos depois da
-// última mudança e a cada 1 minuto com o app aberto.
+// última mudança e a cada 3 horas com o app aberto (não precisa de pressa).
 // =====================================================
 
 const Sincronizacao = (() => {
@@ -48,7 +48,7 @@ const Sincronizacao = (() => {
     Dados.quandoMudar(() => { if (Dados.meta().pendentes.length) agendar(); });
     document.addEventListener('visibilitychange', () => { if (Conta.logado()) agora(); });
     window.addEventListener('online', () => agora());
-    setInterval(() => { if (document.visibilityState === 'visible') agora(); }, 60000);
+    setInterval(() => { if (document.visibilityState === 'visible') agora(); }, 3 * 60 * 60 * 1000); // 3 horas
     agora();
   }
 
