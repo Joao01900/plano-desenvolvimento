@@ -8,8 +8,8 @@
 // =====================================================
 
 const ORIGENS = ['https://joao01900.github.io'];
-const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota', 'filme', 'serie'];
-const IMAGENS = ['treino', 'estudo', 'leitura', 'filmes'];            // banners
+const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota', 'filme', 'serie', 'jogo'];
+const IMAGENS = ['treino', 'estudo', 'leitura', 'filmes', 'jogos'];            // banners
 const IMAGEM_EXERCICIO = /^ex-EX\d{2}$/;           // imagens dos exercícios (ex-EX13)
 const IMAGEM_CAPA = /^capa-[A-Za-z0-9]{4,40}$/;     // capas dos livros (capa-<id do livro>)
 const LIMITE_LOTE = 300;               // registros por sincronização
@@ -101,6 +101,16 @@ function limpar(r) {
       temporadas, temporada: inteiro(r.temporada), episodio: inteiro(r.episodio), inicio: data(r.inicio), fim: data(r.fim),
     };
   }
+  if (r.tipo === 'jogo') {
+    const data = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
+    return {
+      ...base, titulo: texto(r.titulo, 200), desenvolvedora: texto(r.desenvolvedora, 200), generos: texto(r.generos, 200),
+      plataformas: texto(r.plataformas, 300), ano: inteiro(r.ano),
+      status: ['jogar', 'jogando', 'zerado'].includes(r.status) ? r.status : 'jogar',
+      nota: Math.max(0, Math.min(5, Math.round((Number(r.nota) || 0) * 10) / 10)),
+      horas: inteiro(r.horas), inicio: data(r.inicio), fim: data(r.fim),
+    };
+  }
   if (r.tipo === 'nota') {
     return { ...base, livroId: texto(r.livroId, 64), texto: texto(r.texto, 5000), pagina: inteiro(r.pagina) };
   }
@@ -147,6 +157,39 @@ async function tmdb(env, caminho) {
   const r = await fetch(url, { headers: longa ? { Authorization: `Bearer ${chave}`, accept: 'application/json' } : { accept: 'application/json' } });
   if (!r.ok) throw new Error(`TMDB ${r.status}`);
   return r.json();
+}
+
+// ---------- RAWG (jogos) ----------
+const GENEROS_PT = { Action: 'Ação', Adventure: 'Aventura', RPG: 'RPG', Shooter: 'Tiro', Strategy: 'Estratégia', Simulation: 'Simulação',
+  Puzzle: 'Quebra-cabeça', Racing: 'Corrida', Sports: 'Esportes', Platformer: 'Plataforma', Fighting: 'Luta', Family: 'Família',
+  'Board Games': 'Tabuleiro', Card: 'Cartas', Casual: 'Casual', Indie: 'Indie', Arcade: 'Arcade', 'Massively Multiplayer': 'MMO', Educational: 'Educativo' };
+async function rawg(env, caminho) {
+  const r = await fetch(`https://api.rawg.io/api${caminho}${caminho.includes('?') ? '&' : '?'}key=${encodeURIComponent(env.RAWG_KEY.trim())}`);
+  if (!r.ok) throw new Error(`RAWG ${r.status}`);
+  return r.json();
+}
+
+// ---------- Cópia na planilha do Google Drive ----------
+// O servidor manda tudo para um Apps Script (que escreve na planilha).
+// O endereço do Apps Script fica no banco (config "backup_url").
+// A "senha" de envio é criada aqui mesmo e a planilha guarda a primeira que recebe.
+async function enviarBackup(db) {
+  await prepararBanco(db);
+  const url = await lerConfig(db, 'backup_url');
+  if (!url) return { ok: false, erro: 'A planilha ainda não foi ligada ao servidor.' };
+  let segredo = await lerConfig(db, 'backup_segredo');
+  if (!segredo) {
+    segredo = novoToken();
+    await db.prepare(`INSERT INTO config (chave, valor) VALUES ('backup_segredo', ?)`).bind(segredo).run();
+  }
+  const { results } = await db.prepare(`SELECT dados FROM registros`).all();
+  const registros = results.map((x) => JSON.parse(x.dados)).filter((x) => !x.apagado);
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ segredo, geradoEm: new Date().toISOString(), registros }) });
+  const corpo = await r.json().catch(() => ({}));
+  if (!corpo.ok) return { ok: false, erro: corpo.erro || `A planilha respondeu ${r.status}.` };
+  const quando = new Date().toISOString();
+  await db.prepare(`INSERT INTO config (chave, valor) VALUES ('backup_ultimo', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`).bind(quando).run();
+  return { ok: true, quando, linhas: registros.length };
 }
 
 // ---------- Rotas ----------
@@ -231,6 +274,49 @@ async function atender(request, env, responder) {
     return responder({ series });
   }
 
+  // ---------- Jogos: busca no RAWG (chave no segredo RAWG_KEY) ----------
+  if (metodo === 'GET' && pathname === '/jogos/buscar') {
+    const q = new URL(request.url).searchParams.get('q')?.trim().slice(0, 100);
+    if (!q) return responder({ erro: 'Digite o nome do jogo.' }, 400);
+    if (!env.RAWG_KEY) return responder({ erro: 'A chave do RAWG ainda não foi colocada no servidor.' }, 503);
+    const lista = await rawg(env, `/games?search=${encodeURIComponent(q)}&page_size=6`);
+    const jogos = await Promise.all((lista.results || []).slice(0, 6).map(async (g) => {
+      const d = await rawg(env, `/games/${g.id}`).catch(() => null);
+      return {
+        rawg: g.id, titulo: g.name, ano: Number((g.released || '').slice(0, 4)) || 0,
+        generos: (g.genres || []).map((x) => GENEROS_PT[x.name] || x.name).join(', '),
+        plataformas: (g.platforms || []).map((x) => x.platform?.name).filter(Boolean).slice(0, 6).join(', '),
+        desenvolvedora: (d?.developers || []).map((x) => x.name).slice(0, 2).join(', '),
+        capa: g.background_image || '',
+      };
+    }));
+    return responder({ jogos });
+  }
+  // Baixa a capa do jogo (do RAWG, já reduzida) e guarda
+  if (metodo === 'POST' && pathname === '/jogos/capa') {
+    const id = String(dados.id), capa = String(dados.capa || '');
+    if (!IMAGEM_CAPA.test(id) || !/^https:\/\/media\.rawg\.io\/media\/[A-Za-z0-9_\/.-]{5,200}\.(jpg|jpeg|png|webp)$/i.test(capa)) return responder({ erro: 'Capa inválida.' }, 400);
+    const img = await fetch(capa.replace('/media/', '/media/resize/640/-/'));
+    if (!img.ok) return responder({ erro: 'Não consegui baixar a capa.' }, 502);
+    const bytes = new Uint8Array(await img.arrayBuffer());
+    if (bytes.length > 1_000_000) return responder({ erro: 'Capa grande demais.' }, 400);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const ct = img.headers.get('content-type') || '';
+    const tipo = ct.includes('png') ? 'png' : ct.includes('webp') ? 'webp' : 'jpeg';
+    const url = `data:image/${tipo};base64,${btoa(bin)}`;
+    const agora = Date.now();
+    await db.prepare(`INSERT INTO imagens (id, url, atualizado, versao) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET url = excluded.url, atualizado = excluded.atualizado, versao = excluded.versao`)
+      .bind(id, url, agora, agora).run();
+    return responder({ ok: true, url, agora });
+  }
+
+  // ---------- Planilha: enviar agora / ver quando foi a última ----------
+  if (metodo === 'POST' && pathname === '/backup') return responder(await enviarBackup(db));
+  if (metodo === 'GET' && pathname === '/backup') {
+    return responder({ ligada: Boolean(await lerConfig(db, 'backup_url')), ultimo: await lerConfig(db, 'backup_ultimo') });
+  }
+
   // Baixa o cartaz do TMDB e guarda como a capa do filme (igual às outras imagens)
   if (metodo === 'POST' && pathname === '/filmes/capa') {
     const id = String(dados.id), poster = String(dados.poster || '');
@@ -256,6 +342,10 @@ async function atender(request, env, responder) {
 }
 
 export default {
+  // Toda semana (Cron no Cloudflare): manda a cópia para a planilha
+  async scheduled(evento, env, ctx) {
+    ctx.waitUntil(enviarBackup(env.DB).then((r) => console.log('backup', JSON.stringify(r))));
+  },
   async fetch(request, env) {
     const origem = request.headers.get('Origin') || '';
     const cors = {
@@ -271,6 +361,7 @@ export default {
       return await atender(request, env, responder);
     } catch (erro) {
       console.error(erro);
+      if (String(erro.message).startsWith('RAWG 401')) return responder({ erro: 'A chave do RAWG foi recusada. Confira se colou a chave certa.' }, 502);
       if (String(erro.message).startsWith('TMDB 401')) return responder({ erro: 'A chave do TMDB foi recusada. Confira se colou a chave certa.' }, 502);
       return responder({ erro: 'erro interno' }, 500);
     }
