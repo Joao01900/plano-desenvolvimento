@@ -156,7 +156,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, label:focus-w
   display: flex; align-items: center; gap: 14px; padding: 10px 2px;
 }
 .img-ex {
-  width: 72px; height: 72px; flex: none; border-radius: 12px;
+  width: 112px; height: 84px; flex: none; border-radius: 12px; /* 4:3, igual às imagens */
   background: #fff center/contain no-repeat; border: 1px solid var(--linha);
   display: grid; place-items: center; font-size: 12px; color: #8a8780;
 }
@@ -173,9 +173,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, label:focus-w
 .cartao-ex.feito .img-ex { opacity: .55; }
 .cartao-ex:active { opacity: .7; }
 
-.grade-exercicios { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; margin-top: 14px; }
+.grade-exercicios { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin-top: 14px; }
 .mini-ex { display: grid; justify-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
-.mini-ex .img-ex { width: 72px; height: 72px; }
+.mini-ex .img-ex { width: 96px; height: 72px; }
 .mini-ex.sem .img-ex { background: var(--campo); border-style: dashed; }
 .mini-ex.sem span { color: var(--perigo); }
 .mini-ex:hover .img-ex { outline: 2px solid var(--acento); }
