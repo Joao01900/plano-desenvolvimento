@@ -30,8 +30,72 @@ const Dados = (() => {
   }
 
   let registros = ler(CHAVE_REG, {});   // { id: registro }
-  let imagens = ler(CHAVE_IMG, {});     // { treino: url, estudo: url }
+  let imagens = ler(CHAVE_IMG, {});     // { treino: url, 'capa-xyz': url, ... } (cópia em memória)
   const ouvintes = [];
+
+  // ---- Onde as imagens ficam guardadas no aparelho ----
+  // O localStorage só aguenta ~5 MB e é onde ficam os seus dados. Capas e
+  // banners iriam lotar esse espaço; por isso as imagens vão para o
+  // IndexedDB (bem maior). Se o IndexedDB não existir, volta ao localStorage.
+  const BancoImg = (() => {
+    let abrir = null;
+    const banco = () => (abrir ||= new Promise((ok, falha) => {
+      const req = indexedDB.open('plano', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('imagens');
+      req.onsuccess = () => ok(req.result);
+      req.onerror = () => falha(req.error);
+    }));
+    async function operar(modo, f) {
+      const db = await banco();
+      return new Promise((ok, falha) => {
+        const tx = db.transaction('imagens', modo);
+        const r = f(tx.objectStore('imagens'));
+        tx.oncomplete = () => ok(r?.result);
+        tx.onerror = () => falha(tx.error);
+        tx.onabort = () => falha(tx.error);
+      });
+    }
+    return {
+      disponivel: typeof indexedDB !== 'undefined',
+      async lerTudo() {
+        const db = await banco();
+        return new Promise((ok, falha) => {
+          const tudo = {};
+          const req = db.transaction('imagens').objectStore('imagens').openCursor();
+          req.onsuccess = () => { const c = req.result; if (c) { tudo[c.key] = c.value; c.continue(); } else ok(tudo); };
+          req.onerror = () => falha(req.error);
+        });
+      },
+      gravarVarias: (mudancas) => operar('readwrite', (s) => { for (const [id, url] of mudancas) url ? s.put(url, id) : s.delete(id); }),
+      limpar: () => operar('readwrite', (s) => s.clear()),
+    };
+  })();
+  let usaBanco = BancoImg.disponivel;
+  async function carregarImagens() {
+    if (!usaBanco) return;
+    try {
+      const doBanco = await BancoImg.lerTudo();
+      const antigas = Object.entries(ler(CHAVE_IMG, {}));
+      if (antigas.length) {
+        // Mudança única: passa as imagens do localStorage para o IndexedDB
+        await BancoImg.gravarVarias(antigas.filter(([id]) => !(id in doBanco)));
+        localStorage.removeItem(CHAVE_IMG);
+      }
+      imagens = { ...Object.fromEntries(antigas), ...doBanco, ...imagens };
+      avisar();
+    } catch (e) {
+      console.warn('IndexedDB indisponível; imagens ficam no localStorage', e);
+      usaBanco = false;
+    }
+  }
+  function persistirImagens(mudancas) {
+    if (usaBanco) {
+      BancoImg.gravarVarias(mudancas).catch((e) => console.warn('Não salvou imagem no aparelho', e));
+    } else if (!gravar(CHAVE_IMG, imagens)) {
+      console.warn('Imagem não coube no aparelho; fica só no servidor.');
+    }
+  }
+  const imagensProntas = carregarImagens();
 
   const meta = () => ({ token: null, ultimaSync: 0, pendentes: [], ...ler(CHAVE_META, {}) });
   const salvarMeta = (m) => gravar(CHAVE_META, m);
@@ -271,7 +335,7 @@ const Dados = (() => {
   const imagem = (id) => imagens[id] || '';
   function guardarImagem(id, url) {
     if (url) imagens[id] = url; else delete imagens[id];
-    if (!gravar(CHAVE_IMG, imagens)) console.warn('Imagem não coube no aparelho; fica só no servidor.');
+    persistirImagens([[id, url]]);
     avisar();
   }
 
@@ -298,13 +362,15 @@ const Dados = (() => {
       mudou = true;
     }
     if (mudou) gravar(CHAVE_REG, registros);
+    const mudancas = [];
     for (const i of imgs || []) {
       if ((imagens[i.id] || '') !== i.url) {
         if (i.url) imagens[i.id] = i.url; else delete imagens[i.id];
+        mudancas.push([i.id, i.url]);
         mudou = true;
       }
     }
-    if (imgs && imgs.length) gravar(CHAVE_IMG, imagens);
+    if (mudancas.length) persistirImagens(mudancas);
     if (mudou) avisar();
     return mudou;
   }
@@ -315,7 +381,9 @@ const Dados = (() => {
   }
   function limparTudo() {
     registros = {}; imagens = {};
-    gravar(CHAVE_REG, registros); gravar(CHAVE_IMG, imagens);
+    gravar(CHAVE_REG, registros);
+    localStorage.removeItem(CHAVE_IMG);
+    if (usaBanco) BancoImg.limpar().catch(() => {});
   }
 
   return {
@@ -327,7 +395,7 @@ const Dados = (() => {
     series, novaSerie, mudarStatusSerie, marcarEpisodio, proximoEpisodio, temporadasDe, totalEpisodios, episodiosVistos, porcentagemSerie,
     ultimoAtualizado,
     livros, novoLivro, mudarStatusLivro, statusLivro, paginaAtual, porcentagem, diasLendo, notasDoLivro, novaNota, apagarLivro,
-    imagem, guardarImagem,
+    imagem, guardarImagem, imagensProntas,
     pendentesParaEnviar, confirmarEnvio, aplicarDoServidor, marcarTodosPendentes, limparTudo,
   };
 })();

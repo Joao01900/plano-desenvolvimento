@@ -12,6 +12,7 @@
 const Sincronizacao = (() => {
   const INTERVALO = 8 * 60 * 60 * 1000;   // 8 horas = 3 vezes por dia
   const VERIFICAR_A_CADA = 30 * 60 * 1000; // olha o relógio a cada 30 min com o app aberto
+  const LOTE = 250;                        // registros por envio
   let emAndamento = false;
   let aoMudarStatus = () => {};
 
@@ -26,14 +27,33 @@ const Sincronizacao = (() => {
     emAndamento = true;
     aoMudarStatus('sincronizando');
     try {
-      const enviar = Dados.pendentesParaEnviar();
-      const r = await Conta.pedir('/sync', { metodo: 'POST', dados: { desde: Dados.meta().ultimaSync, registros: enviar } });
-      Dados.confirmarEnvio(enviar);
+      // 1) Sobe o que acumulou, em lotes de 250 (o servidor aceita até 300 por vez).
+      //    Só sai da fila o que o servidor confirmou ter recebido.
+      let fila = Dados.pendentesParaEnviar();
+      while (fila.length > LOTE) {
+        const lote = fila.slice(0, LOTE);
+        const r = await Conta.pedir('/sync', { metodo: 'POST', dados: { soEnviar: true, registros: lote } });
+        const aceitos = Math.min(lote.length, Number(r.aceitos ?? lote.length));
+        if (!aceitos) throw new Error('O servidor não aceitou o envio.');
+        Dados.confirmarEnvio(lote.slice(0, aceitos));
+        fila = fila.slice(aceitos);
+      }
+      // 2) Último lote + baixa as novidades, página por página
+      const desde = Dados.meta().ultimaSync || 0;
+      let pagina = { desde, depoisDe: '' };
+      let marco = null;
+      for (let n = 0; n < 200; n++) {
+        const r = await Conta.pedir('/sync', { metodo: 'POST', dados: { ...pagina, registros: n === 0 ? fila : [] } });
+        if (n === 0) Dados.confirmarEnvio(fila.slice(0, Math.min(fila.length, Number(r.aceitos ?? fila.length))));
+        marco ??= r.agora;
+        Dados.aplicarDoServidor(r.registros, r.imagens);
+        if (!r.mais || !r.cursor) break;
+        pagina = { desde: r.cursor.versao, depoisDe: r.cursor.id };
+      }
       const m = Dados.meta();
-      m.ultimaSync = r.agora;
+      m.ultimaSync = marco;
       Dados.salvarMeta(m);
-      Dados.aplicarDoServidor(r.registros, r.imagens);
-      aoMudarStatus('ok');
+      aoMudarStatus(Dados.meta().pendentes.length ? 'guardado' : 'ok');
     } catch (erro) {
       console.warn('Falha ao sincronizar:', erro);
       aoMudarStatus('erro', erro.message);
