@@ -269,5 +269,11 @@ code { font-size: 13px; background: var(--campo); padding: 1px 5px; border-radiu
 .dois-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 select.campo { appearance: auto; }
 
+.busca-capa { margin: 8px 0 16px; padding: 12px; border: 1px solid var(--linha); border-radius: 14px; }
+.resultados-capa { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: 10px; }
+.resultado-capa { background: none; border: 2px solid transparent; border-radius: 8px; padding: 4px; display: grid; gap: 4px; justify-items: center; font-size: 12px; color: var(--suave); }
+.resultado-capa img { width: 88px; height: 128px; object-fit: cover; border-radius: 4px; background: var(--campo); box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+.resultado-capa:hover { border-color: var(--acento); }
+
 .troca-imagem { display: flex; gap: 14px; align-items: center; margin: 12px 0; }
 .previa { width: 160px; height: 90px; flex: none; border-radius: 10px; background: var(--campo) center/cover; display: grid; place-items: center; font-size: 12px; color: var(--suave); }

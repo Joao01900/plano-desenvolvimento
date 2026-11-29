@@ -152,6 +152,7 @@
     const arco = document.createElementNS(ns, 'circle');
     arco.setAttribute('cx', 32); arco.setAttribute('cy', 32); arco.setAttribute('r', r); arco.setAttribute('class', 'anel-arco');
     arco.setAttribute('stroke-dasharray', `${(c * pct) / 100} ${c}`);
+    if (pct <= 0) arco.style.display = 'none';
     const t = document.createElementNS(ns, 'text');
     t.setAttribute('x', 32); t.setAttribute('y', 36); t.setAttribute('class', 'anel-texto');
     t.textContent = `${pct}%`;
@@ -224,7 +225,7 @@
         const b = document.createElement('button');
         b.className = 'botao-cartao';
         b.append(cartaoLivro(l));
-        b.addEventListener('click', () => { livroAberto = l.id; modoLeitura = 'detalhe'; desenharLeitura(); scrollTo(0, 0); });
+        b.addEventListener('click', () => { livroAberto = l.id; modoLeitura = 'detalhe'; $('busca-capa').hidden = true; aviso($('aviso-capa'), ''); desenharLeitura(); scrollTo(0, 0); });
         li.append(b);
         ul.append(li);
       }
@@ -245,6 +246,8 @@
     if (document.activeElement !== $('livro-posicao')) $('livro-posicao').value = l.posicao;
     marcarSegmento('seg-status-livro', Dados.statusLivro(l));
     $('btn-capa').hidden = !ehPC(); // capa: só no PC, igual às outras imagens
+    $('btn-buscar-capa').hidden = !ehPC();
+    if (!ehPC()) $('busca-capa').hidden = true;
     if (!$('nota-texto').value && document.activeElement !== $('nota-pagina')) $('nota-pagina').value = Dados.paginaAtual(l) || '';
 
     const ul = $('lista-notas');
@@ -341,9 +344,11 @@
     const atual = editandoLivro && Dados.obter(editandoLivro);
     if (atual) livroAberto = Dados.salvar({ ...atual, ...dados }).id;
     else { const st = $('livro-status').value; livroAberto = Dados.novoLivro({ ...dados, status: st }).id; abaLeitura = st; }
+    const eraNovo = !atual;
     editandoLivro = null;
     modoLeitura = 'detalhe';
     desenharLeitura();
+    if (eraNovo && ehPC() && !Dados.imagem(`capa-${livroAberto}`)) abrirBuscaCapa(); // livro novo no PC: já procura a capa
   });
 
   let confirmandoLivro = false;
@@ -378,6 +383,89 @@
       desenharDetalheLivro();
     } catch (e) { aviso($('aviso-capa'), e.message, true); }
   });
+
+  // ---------- Buscar capa na internet (Open Library; Google Livros como 2ª tentativa) ----------
+  // Grátis e sem chave. A capa escolhida é baixada, reduzida e guardada como as outras imagens.
+  async function buscarCapas(texto) {
+    const achados = [];
+    try {
+      const r = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(texto)}&limit=20&fields=title,author_name,cover_i,number_of_pages_median`);
+      const d = await r.json();
+      for (const x of d.docs || []) {
+        if (!x.cover_i) continue;
+        achados.push({ titulo: x.title, autor: (x.author_name || []).slice(0, 2).join(', '), paginas: x.number_of_pages_median || 0,
+          mini: `https://covers.openlibrary.org/b/id/${x.cover_i}-M.jpg`, grande: `https://covers.openlibrary.org/b/id/${x.cover_i}-L.jpg` });
+      }
+    } catch (e) { console.warn('Open Library falhou', e); }
+    if (achados.length < 3) {
+      try {
+        const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(texto)}&maxResults=10&printType=books`);
+        if (r.ok) {
+          const d = await r.json();
+          for (const i of d.items || []) {
+            const img = i.volumeInfo.imageLinks?.thumbnail;
+            if (!img) continue;
+            const u = img.replace('http://', 'https://');
+            achados.push({ titulo: i.volumeInfo.title, autor: (i.volumeInfo.authors || []).slice(0, 2).join(', '), paginas: i.volumeInfo.pageCount || 0, mini: u, grande: u.replace('zoom=1', 'zoom=2') });
+          }
+        }
+      } catch (e) { console.warn('Google Livros falhou', e); }
+    }
+    return achados.slice(0, 12);
+  }
+
+  async function mostrarResultadosCapa() {
+    const caixa = $('resultados-capa');
+    const texto = $('campo-busca-capa').value.trim();
+    if (!texto) return;
+    caixa.innerHTML = '';
+    aviso($('aviso-capa'), 'Procurando capas…');
+    const achados = await buscarCapas(texto);
+    if (!achados.length) { aviso($('aviso-capa'), 'Não achei capas. Tente só o nome do livro, ou o nome em inglês. Se não der, use "Usar foto do PC".', true); return; }
+    aviso($('aviso-capa'), `${achados.length} capa(s) encontrada(s).`);
+    for (const a of achados) {
+      const b = document.createElement('button');
+      b.className = 'resultado-capa';
+      b.title = `${a.titulo}${a.autor ? ' — ' + a.autor : ''}`;
+      const img = document.createElement('img');
+      img.src = a.mini; img.alt = a.titulo; img.loading = 'lazy';
+      img.onerror = () => b.remove();
+      const leg = document.createElement('span');
+      leg.textContent = a.paginas ? `${a.paginas} pág.` : '—';
+      b.append(img, leg);
+      b.addEventListener('click', () => escolherCapa(a));
+      caixa.append(b);
+    }
+  }
+
+  async function escolherCapa(a) {
+    if (!livroAberto) return;
+    const id = `capa-${livroAberto}`;
+    try {
+      aviso($('aviso-capa'), 'Salvando a capa…');
+      let r = await fetch(a.grande);
+      if (!r.ok || (await r.clone().blob()).size < 1000) r = await fetch(a.mini); // às vezes a grande não existe
+      const blob = await r.blob();
+      const url = await reduzirImagem(blob, 600);
+      await Conta.pedir('/imagem', { metodo: 'POST', dados: { id, url } });
+      Dados.guardarImagem(id, url);
+      $('busca-capa').hidden = true;
+      aviso($('aviso-capa'), 'Capa colocada. Aparece no celular na próxima sincronização.');
+      desenharDetalheLivro();
+    } catch (e) {
+      aviso($('aviso-capa'), 'Não consegui baixar essa capa. Tente outra ou use "Usar foto do PC".', true);
+    }
+  }
+
+  function abrirBuscaCapa() {
+    const l = Dados.obter(livroAberto);
+    if (!l) return;
+    $('busca-capa').hidden = false;
+    $('campo-busca-capa').value = l.titulo; // só o nome: o autor às vezes vem escrito diferente e atrapalha
+    mostrarResultadosCapa();
+  }
+  $('btn-buscar-capa').addEventListener('click', () => { if ($('busca-capa').hidden) abrirBuscaCapa(); else $('busca-capa').hidden = true; });
+  $('form-busca-capa').addEventListener('submit', (e) => { e.preventDefault(); mostrarResultadosCapa(); });
 
   $('form-nota').addEventListener('submit', (e) => {
     e.preventDefault();

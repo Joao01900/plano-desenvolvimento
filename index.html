@@ -138,11 +138,20 @@
         <button data-v="iniciar">A iniciar</button><button data-v="lendo">Em leitura</button><button data-v="terminado">Terminado</button>
       </div>
       <div class="botoes">
-        <label id="btn-capa" class="btn-secundario" hidden>Trocar capa<input id="entrada-capa" type="file" accept="image/*" hidden></label>
+        <button id="btn-buscar-capa" class="btn-secundario" hidden>Buscar capa na internet</button>
+        <label id="btn-capa" class="btn-secundario" hidden>Usar foto do PC<input id="entrada-capa" type="file" accept="image/*" hidden></label>
         <button id="btn-editar-livro" class="btn-texto">Editar</button>
         <button id="btn-apagar-livro" class="btn-texto perigo">Apagar livro</button>
       </div>
       <p id="aviso-capa" class="aviso" aria-live="polite"></p>
+      <div id="busca-capa" class="busca-capa" hidden>
+        <form id="form-busca-capa" class="linha-adicionar">
+          <input id="campo-busca-capa" class="campo" placeholder="Nome do livro e autor" autocomplete="off">
+          <button class="btn-primario" type="submit">Buscar</button>
+        </form>
+        <p class="suave pequeno">Toque na capa certa. Os números embaixo são as páginas daquela edição, para ajudar a achar a sua.</p>
+        <div id="resultados-capa" class="resultados-capa"></div>
+      </div>
 
       <h3 class="titulo-notas">Anotações do livro</h3>
       <form id="form-nota" class="form-nota">
