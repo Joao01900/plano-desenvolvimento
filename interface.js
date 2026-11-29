@@ -53,9 +53,10 @@
   }
   function textoProgresso(tipo) {
     const { feitos, total } = Dados.progresso(tipo);
+    const antes = tipo === 'treino' ? `${TreinoPlano.doDia().dia} · ${TreinoPlano.doDia().nome} — ` : '';
     if (!total) return 'Toque para montar';
-    if (feitos === total) return `Tudo feito hoje · ${total} de ${total}`;
-    return `${feitos} de ${total} feitos`;
+    if (feitos === total) return `${antes}Tudo feito hoje ✓`;
+    return `${antes}${feitos} de ${total} feitos`;
   }
 
   function desenharInicio() {
@@ -124,11 +125,55 @@
     desenharDia();
     abrir('dia');
   }
+
+  // Treino: vem pronto do TreinoPlano. Cartão = imagem + código + nome + ✓
+  function desenharTreino() {
+    const t = TreinoPlano.doDia();
+    $('nome-treino').textContent = `${t.dia} · ${t.nome}`;
+    $('info-treino').textContent = t.info;
+    const lista = $('lista-dia');
+    lista.innerHTML = '';
+    for (const ex of t.exercicios) {
+      const feito = Dados.treinoFeito(ex.chave);
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.className = `cartao-ex${feito ? ' feito' : ''}`;
+      b.setAttribute('aria-pressed', String(feito));
+      const img = document.createElement('div');
+      img.className = 'img-ex';
+      const url = Dados.imagem(`ex-${ex.codigoImagem}`);
+      if (url) img.style.backgroundImage = `url("${url}")`;
+      else img.textContent = ex.codigoImagem;
+      const txt = document.createElement('div');
+      txt.className = 'txt-ex';
+      const cod = document.createElement('span');
+      cod.className = 'cod-ex';
+      cod.textContent = ex.codigos.join(' / ');
+      const nome = document.createElement('span');
+      nome.className = 'nome-ex';
+      nome.textContent = ex.nome;
+      txt.append(cod, nome);
+      const check = document.createElement('span');
+      check.className = 'check-ex';
+      check.textContent = '✓';
+      b.append(img, txt, check);
+      b.addEventListener('click', () => { Dados.marcarTreino(ex.chave, ex.nome, !feito); desenharDia(); });
+      li.append(b);
+      lista.append(li);
+    }
+  }
+
   function desenharDia() {
     const capa = $('capa-dia');
     const url = Dados.imagem(diaAtual);
     capa.hidden = !url;
     capa.style.backgroundImage = url ? `url("${url}")` : '';
+
+    const ehTreino = diaAtual === 'treino';
+    $('cabecalho-treino').hidden = !ehTreino;
+    $('form-dia').hidden = ehTreino;
+    $('dica-dia').textContent = ehTreino ? 'Toque no exercício para marcar como feito. Amanhã o app troca sozinho para o treino do dia.' : 'As marcações zeram sozinhas todo dia. A lista fica.';
+    if (ehTreino) { $('dia-vazio').hidden = true; desenharTreino(); return; }
 
     const lista = $('lista-dia');
     lista.innerHTML = '';
@@ -246,6 +291,9 @@
     const pc = ehPC();
     $('imagens-pc').hidden = !pc;
     $('imagens-celular').hidden = pc;
+    $('exercicios-pc').hidden = !pc;
+    $('exercicios-celular').hidden = pc;
+    aviso($('aviso-exercicios'), '');
     desenharPrevias();
     atualizarInfoSync();
     abrir('config');
@@ -257,7 +305,66 @@
       el.style.backgroundImage = url ? `url("${url}")` : '';
       el.textContent = url ? '' : 'Sem imagem';
     }
+    desenharGradeExercicios();
   }
+
+  // Grade com todos os códigos: mostra quais já têm imagem
+  function desenharGradeExercicios() {
+    const grade = $('grade-exercicios');
+    grade.innerHTML = '';
+    for (const codigo of TreinoPlano.codigos()) {
+      const url = Dados.imagem(`ex-${codigo}`);
+      const rot = document.createElement('label');
+      rot.className = `mini-ex${url ? '' : ' sem'}`;
+      rot.title = `${codigo} · ${TreinoPlano.nome(codigo)} — clique para trocar`;
+      const img = document.createElement('div');
+      img.className = 'img-ex';
+      if (url) img.style.backgroundImage = `url("${url}")`;
+      const legenda = document.createElement('span');
+      legenda.textContent = codigo;
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/*'; inp.hidden = true;
+      inp.addEventListener('change', () => { const f = inp.files[0]; inp.value = ''; if (f) enviarExercicios([[codigo, f]]); });
+      rot.append(img, legenda, inp);
+      grade.append(rot);
+    }
+  }
+
+  async function enviarExercicios(pares) {
+    const el = $('aviso-exercicios');
+    let ok = 0;
+    for (const [codigo, arquivo] of pares) {
+      aviso(el, `Enviando ${codigo} (${ok + 1} de ${pares.length})…`);
+      try {
+        const url = await reduzirImagem(arquivo, 480);
+        await Conta.pedir('/imagem', { metodo: 'POST', dados: { id: `ex-${codigo}`, url } });
+        Dados.guardarImagem(`ex-${codigo}`, url);
+        ok++;
+      } catch (e) {
+        aviso(el, `${codigo}: ${e.message}`, true);
+        return;
+      }
+    }
+    desenharGradeExercicios();
+    aviso(el, `${ok} imagem(ns) enviada(s).`);
+  }
+
+  $('entrada-exercicios').addEventListener('change', () => {
+    const arquivos = [...$('entrada-exercicios').files];
+    $('entrada-exercicios').value = '';
+    const validos = new Set(TreinoPlano.codigos());
+    const pares = [];
+    const ignorados = [];
+    for (const f of arquivos) {
+      const m = f.name.toUpperCase().match(/EX\s*-?\s*(\d{1,2})/);
+      const codigo = m ? `EX${m[1].padStart(2, '0')}` : null;
+      if (codigo && validos.has(codigo)) pares.push([codigo, f]); else ignorados.push(f.name);
+    }
+    if (!pares.length) { aviso($('aviso-exercicios'), 'Nenhum arquivo tem um código (EX01 a EX27) no nome.', true); return; }
+    enviarExercicios(pares).then(() => {
+      if (ignorados.length) aviso($('aviso-exercicios'), `${pares.length} enviada(s). Sem código no nome, ignorei: ${ignorados.join(', ')}`, true);
+    });
+  });
   function atualizarInfoSync() {
     const m = Dados.meta();
     const quando = m.ultimaSync ? new Date(m.ultimaSync).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'nunca';
@@ -288,15 +395,18 @@
   });
 
   // Reduz a imagem no próprio PC antes de subir (1600 px, JPEG): sobe rápido e cabe no plano grátis
-  function reduzirImagem(arquivo) {
+  function reduzirImagem(arquivo, maxLado = 1600) {
     return new Promise((ok, falha) => {
       const img = new Image();
       img.onload = () => {
-        const escala = Math.min(1, 1600 / img.width);
+        const escala = Math.min(1, maxLado / Math.max(img.width, img.height));
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * escala);
         c.height = Math.round(img.height * escala);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; // PNG com fundo transparente não fica preto no JPEG
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(img.src);
         let q = 0.82, url = c.toDataURL('image/jpeg', q);
         while (url.length > 1_400_000 && q > 0.4) { q -= 0.12; url = c.toDataURL('image/jpeg', q); }

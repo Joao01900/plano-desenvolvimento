@@ -75,8 +75,23 @@ const Dados = (() => {
   const doDia = (tipo) => listar(tipo);
   const feitoHoje = (r) => r.feitoEm === hoje();
   function progresso(tipo) {
+    if (tipo === 'treino') {
+      const ex = TreinoPlano.doDia().exercicios;
+      return { feitos: ex.filter((e) => treinoFeito(e.chave)).length, total: ex.length };
+    }
     const lista = doDia(tipo);
     return { feitos: lista.filter(feitoHoje).length, total: lista.length };
+  }
+
+  // ---- Treino do dia (vem do TreinoPlano) ----
+  // Cada ✓ vira um registro "treino-2026-11-28-EX13". Assim fica um
+  // histórico de tudo que você fez, e amanhã começa tudo desmarcado.
+  const idTreino = (chave, dia = hoje()) => `treino-${dia}-${chave}`;
+  const treinoFeito = (chave) => Boolean(obter(idTreino(chave)));
+  function marcarTreino(chave, nome, feito) {
+    const id = idTreino(chave);
+    if (feito) salvar({ ...(registros[id] || {}), id, tipo: 'treino', texto: nome, feitoEm: hoje(), ordem: 0, apagado: false });
+    else apagar(id);
   }
   function adicionarDoDia(tipo, texto) {
     const ordem = Math.max(0, ...doDia(tipo).map((r) => r.ordem || 0)) + 1;
@@ -138,7 +153,7 @@ const Dados = (() => {
   return {
     meta, salvarMeta, hoje, quandoMudar,
     salvar, apagar, obter, itensDoStatus, novoItem,
-    doDia, feitoHoje, progresso, adicionarDoDia, marcar,
+    doDia, feitoHoje, progresso, adicionarDoDia, marcar, treinoFeito, marcarTreino,
     imagem, guardarImagem,
     pendentesParaEnviar, confirmarEnvio, aplicarDoServidor, marcarTodosPendentes, limparTudo,
   };

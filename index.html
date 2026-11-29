@@ -69,7 +69,11 @@
       <span id="data-dia" class="suave pequeno"></span>
     </header>
     <div id="capa-dia" class="capa"></div>
-    <p class="suave pequeno">As marcações zeram sozinhas todo dia. A lista fica.</p>
+    <div id="cabecalho-treino" hidden>
+      <h2 id="nome-treino" class="nome-treino"></h2>
+      <p id="info-treino" class="suave pequeno"></p>
+    </div>
+    <p id="dica-dia" class="suave pequeno">As marcações zeram sozinhas todo dia. A lista fica.</p>
     <ul id="lista-dia" class="lista"></ul>
     <p id="dia-vazio" class="vazio" hidden></p>
     <form id="form-dia" class="linha-adicionar">
@@ -154,6 +158,17 @@
       <p id="aviso-imagem" class="aviso" aria-live="polite"></p>
     </div>
 
+    <div class="bloco" id="bloco-exercicios">
+      <h2>Imagens dos exercícios</h2>
+      <div id="exercicios-pc">
+        <p class="suave">Selecione várias imagens de uma vez. O app usa o <b>código no nome do arquivo</b> para saber de qual exercício é cada uma (ex.: <code>EX13.png</code> ou <code>EX13 supino.jpg</code>). Para trocar uma só, clique no exercício.</p>
+        <label class="btn-secundario">Enviar imagens<input id="entrada-exercicios" type="file" accept="image/*" multiple hidden></label>
+        <p id="aviso-exercicios" class="aviso" aria-live="polite"></p>
+        <div id="grade-exercicios" class="grade-exercicios"></div>
+      </div>
+      <p id="exercicios-celular" class="suave" hidden>A troca de imagem fica disponível só no computador.</p>
+    </div>
+
     <div class="bloco">
       <button id="btn-sair" class="btn-texto perigo">Sair deste aparelho</button>
     </div>
@@ -161,6 +176,7 @@
 
   <!-- A ordem importa: cada peça usa as anteriores -->
   <script src="config.js"></script>
+  <script src="treino-plano.js"></script>
   <script src="dados.js"></script>
   <script src="conta.js"></script>
   <script src="sincronizacao.js"></script>

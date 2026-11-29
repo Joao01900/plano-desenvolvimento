@@ -149,5 +149,37 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, label:focus-w
 .aviso { font-size: 13px; color: var(--acento); margin: 6px 0 0 !important; min-height: 1em; }
 .aviso.erro { color: var(--perigo); }
 
+/* --- Treino do dia: cartões com imagem, código, nome e ✓ --- */
+.nome-treino { font-size: 18px; font-weight: 600; margin: 4px 0 0; }
+.cartao-ex {
+  width: 100%; background: none; border: 0; text-align: left;
+  display: flex; align-items: center; gap: 14px; padding: 10px 2px;
+}
+.img-ex {
+  width: 72px; height: 72px; flex: none; border-radius: 12px;
+  background: #fff center/contain no-repeat; border: 1px solid var(--linha);
+  display: grid; place-items: center; font-size: 12px; color: #8a8780;
+}
+.txt-ex { flex: 1; display: grid; gap: 1px; }
+.cod-ex { font-size: 11px; letter-spacing: .06em; color: var(--suave); }
+.nome-ex { font-size: 16px; font-weight: 500; }
+.check-ex {
+  width: 34px; height: 34px; flex: none; border-radius: 50%;
+  border: 1.5px solid var(--linha); display: grid; place-items: center;
+  color: transparent; font-size: 17px; font-weight: 700;
+}
+.cartao-ex.feito .check-ex { background: var(--acento); border-color: var(--acento); color: #fff; }
+.cartao-ex.feito .nome-ex { color: var(--suave); }
+.cartao-ex.feito .img-ex { opacity: .55; }
+.cartao-ex:active { opacity: .7; }
+
+.grade-exercicios { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; margin-top: 14px; }
+.mini-ex { display: grid; justify-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
+.mini-ex .img-ex { width: 72px; height: 72px; }
+.mini-ex.sem .img-ex { background: var(--campo); border-style: dashed; }
+.mini-ex.sem span { color: var(--perigo); }
+.mini-ex:hover .img-ex { outline: 2px solid var(--acento); }
+code { font-size: 13px; background: var(--campo); padding: 1px 5px; border-radius: 5px; }
+
 .troca-imagem { display: flex; gap: 14px; align-items: center; margin: 12px 0; }
 .previa { width: 160px; height: 90px; flex: none; border-radius: 10px; background: var(--campo) center/cover; display: grid; place-items: center; font-size: 12px; color: var(--suave); }
