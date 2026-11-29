@@ -181,5 +181,35 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, label:focus-w
 .mini-ex:hover .img-ex { outline: 2px solid var(--acento); }
 code { font-size: 13px; background: var(--campo); padding: 1px 5px; border-radius: 5px; }
 
+/* --- Estudo: matérias com progresso, próximo conteúdo, falta / já estudado --- */
+.progresso-geral { display: grid; gap: 4px; margin: 8px 0 12px; }
+.barra { display: block; height: 6px; border-radius: 99px; background: var(--campo); overflow: hidden; }
+.barra-cheia { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--acento); transition: width .3s; }
+.materia { border-top: 1px solid var(--linha); }
+.materia:last-of-type { border-bottom: 1px solid var(--linha); }
+.materia summary { list-style: none; cursor: pointer; display: grid; gap: 6px; padding: 14px 2px; }
+.materia summary::-webkit-details-marker { display: none; }
+.materia-topo { display: flex; align-items: baseline; gap: 10px; }
+.materia-topo .pequeno { margin-left: auto; }
+.materia-nome { font-size: 16px; font-weight: 600; }
+.materia-topo::after { content: '›'; color: var(--suave); font-size: 20px; transition: transform .2s; order: 3; }
+.materia[open] .materia-topo::after { transform: rotate(90deg); }
+.objetivo { margin: 0 0 6px; }
+.materia h4 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin: 12px 0 2px; }
+.lista-conteudos { list-style: none; margin: 0 0 12px; padding: 0; }
+.conteudo { width: 100%; background: none; border: 0; text-align: left; display: flex; align-items: center; gap: 12px; padding: 9px 2px; }
+.conteudo .check-ex { width: 26px; height: 26px; font-size: 14px; }
+.conteudo.feito .check-ex { background: var(--acento); border-color: var(--acento); color: #fff; }
+.conteudo.feito .nome-conteudo { color: var(--suave); }
+.conteudo.proximo .nome-conteudo { font-weight: 600; }
+.nome-conteudo { flex: 1; font-size: 15px; }
+.tag-proximo { font-size: 11px; font-weight: 600; color: #fff; background: var(--acento); border-radius: 99px; padding: 2px 8px; }
+.data-conteudo { font-size: 12px; color: var(--suave); }
+.conteudo:active { opacity: .7; }
+#seg-estudo { margin-bottom: 4px; }
+.criterio { margin: 14px 0; font-size: 14px; color: var(--suave); }
+.criterio summary { cursor: pointer; color: var(--acento); }
+.criterio ul { margin: 8px 0 0; padding-left: 20px; }
+
 .troca-imagem { display: flex; gap: 14px; align-items: center; margin: 12px 0; }
 .previa { width: 160px; height: 90px; flex: none; border-radius: 10px; background: var(--campo) center/cover; display: grid; place-items: center; font-size: 12px; color: var(--suave); }

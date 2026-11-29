@@ -73,7 +73,27 @@
       <h2 id="nome-treino" class="nome-treino"></h2>
       <p id="info-treino" class="suave pequeno"></p>
     </div>
+    <div id="cabecalho-estudo" hidden>
+      <h2 id="nome-estudo" class="nome-treino"></h2>
+      <div class="progresso-geral">
+        <div class="barra"><div id="barra-estudo" class="barra-cheia"></div></div>
+        <span id="numero-estudo" class="suave pequeno"></span>
+      </div>
+      <div class="segmentos" id="seg-estudo">
+        <button data-v="hoje" class="ativo">Matérias de hoje</button><button data-v="todas">Todas as matérias</button>
+      </div>
+    </div>
     <p id="dica-dia" class="suave pequeno">As marcações zeram sozinhas todo dia. A lista fica.</p>
+    <div id="materias-estudo" hidden></div>
+    <details id="criterio-estudo" class="criterio" hidden>
+      <summary>Quando marcar um conteúdo como estudado?</summary>
+      <ul>
+        <li>Você consegue explicá-lo com suas próprias palavras.</li>
+        <li>Você identifica onde ele se aplica na realidade.</li>
+        <li>Você resolve um problema usando esse conhecimento.</li>
+        <li>Você relaciona com outra matéria da sua formação.</li>
+      </ul>
+    </details>
     <ul id="lista-dia" class="lista"></ul>
     <p id="dia-vazio" class="vazio" hidden></p>
     <form id="form-dia" class="linha-adicionar">
@@ -177,6 +197,7 @@
   <!-- A ordem importa: cada peça usa as anteriores -->
   <script src="config.js"></script>
   <script src="treino-plano.js"></script>
+  <script src="estudo-plano.js"></script>
   <script src="dados.js"></script>
   <script src="conta.js"></script>
   <script src="sincronizacao.js"></script>

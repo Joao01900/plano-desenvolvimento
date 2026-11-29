@@ -52,6 +52,12 @@
     el.classList.toggle('com-imagem', Boolean(url));
   }
   function textoProgresso(tipo) {
+    if (tipo === 'estudo') {
+      const hoje = EstudoPlano.doDia();
+      const nomes = hoje.materias.map((m) => m.nome.split(' ')[0]);
+      const geral = Dados.progressoMaterias(EstudoPlano.todas());
+      return `${hoje.dia} · ${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)} — ${geral.feitos} de ${geral.total} conteúdos`;
+    }
     const { feitos, total } = Dados.progresso(tipo);
     const antes = tipo === 'treino' ? `${TreinoPlano.doDia().dia} · ${TreinoPlano.doDia().nome} — ` : '';
     if (!total) return 'Toque para montar';
@@ -163,6 +169,102 @@
     }
   }
 
+  // Estudo: matérias do dia (ou todas). Em cada uma: próximo conteúdo,
+  // o que falta estudar e o que já foi (com a data).
+  let modoEstudo = 'hoje';
+  const abertas = new Set();
+  const dataCurta = (iso) => iso.split('-').reverse().slice(0, 2).join('/');
+
+  function linhaConteudo(c, reg, proximo) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.className = `conteudo${reg ? ' feito' : ''}${proximo ? ' proximo' : ''}`;
+    b.setAttribute('aria-pressed', String(Boolean(reg)));
+    const check = document.createElement('span');
+    check.className = 'check-ex';
+    check.textContent = '✓';
+    const txt = document.createElement('span');
+    txt.className = 'nome-conteudo';
+    txt.textContent = c.nome;
+    b.append(check, txt);
+    if (proximo || reg) {
+      const tag = document.createElement('span');
+      tag.className = proximo ? 'tag-proximo' : 'data-conteudo';
+      tag.textContent = proximo ? 'Próximo' : dataCurta(reg.feitoEm || Dados.hoje());
+      b.append(tag);
+    }
+    b.addEventListener('click', () => { Dados.marcarConteudo(c.id, c.nome, !reg); desenharDia(); });
+    li.append(b);
+    return li;
+  }
+
+  function desenharEstudo() {
+    const hoje = EstudoPlano.doDia();
+    const materias = modoEstudo === 'hoje' ? hoje.materias : EstudoPlano.todas();
+    $('nome-estudo').textContent = modoEstudo === 'hoje' ? `${hoje.dia} · ${hoje.materias.map((m) => m.nome).join(', ')}` : 'Todas as matérias';
+    const geral = Dados.progressoMaterias(EstudoPlano.todas());
+    $('barra-estudo').style.width = `${(geral.feitos / geral.total) * 100}%`;
+    $('numero-estudo').textContent = `Formação: ${geral.feitos} de ${geral.total} conteúdos (${Math.round((geral.feitos / geral.total) * 100)}%)`;
+    marcarSegmento('seg-estudo', modoEstudo);
+
+    const caixa = $('materias-estudo');
+    caixa.innerHTML = '';
+    for (const m of materias) {
+      const pendentes = m.conteudos.filter((c) => !Dados.conteudoEstudado(c.id));
+      const feitos = m.conteudos.filter((c) => Dados.conteudoEstudado(c.id));
+      const det = document.createElement('details');
+      det.className = 'materia';
+      det.open = abertas.has(m.chave);
+      det.addEventListener('toggle', () => { if (det.open) abertas.add(m.chave); else abertas.delete(m.chave); });
+
+      const sum = document.createElement('summary');
+      const topo = document.createElement('span');
+      topo.className = 'materia-topo';
+      const nome = document.createElement('span');
+      nome.className = 'materia-nome';
+      nome.textContent = m.nome;
+      const num = document.createElement('span');
+      num.className = 'suave pequeno';
+      num.textContent = `${feitos.length}/${m.conteudos.length}`;
+      topo.append(nome, num);
+      const barra = document.createElement('span');
+      barra.className = 'barra';
+      const cheia = document.createElement('span');
+      cheia.className = 'barra-cheia';
+      cheia.style.width = `${(feitos.length / m.conteudos.length) * 100}%`;
+      barra.append(cheia);
+      const prox = document.createElement('span');
+      prox.className = 'suave pequeno';
+      prox.textContent = pendentes.length ? `Próximo: ${pendentes[0].nome}` : 'Matéria concluída ✓';
+      sum.append(topo, barra, prox);
+      det.append(sum);
+
+      const obj = document.createElement('p');
+      obj.className = 'suave pequeno objetivo';
+      obj.textContent = m.objetivo;
+      det.append(obj);
+      if (pendentes.length) {
+        const t = document.createElement('h4'); t.textContent = `Falta estudar (${pendentes.length})`;
+        const ul = document.createElement('ul'); ul.className = 'lista-conteudos';
+        pendentes.forEach((c, i) => ul.append(linhaConteudo(c, null, i === 0)));
+        det.append(t, ul);
+      }
+      if (feitos.length) {
+        const t = document.createElement('h4'); t.textContent = `Já estudado (${feitos.length})`;
+        const ul = document.createElement('ul'); ul.className = 'lista-conteudos';
+        feitos.forEach((c) => ul.append(linhaConteudo(c, Dados.conteudoEstudado(c.id), false)));
+        det.append(t, ul);
+      }
+      caixa.append(det);
+    }
+  }
+  $('seg-estudo').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    modoEstudo = b.dataset.v;
+    desenharEstudo();
+  });
+
   function desenharDia() {
     const capa = $('capa-dia');
     const url = Dados.imagem(diaAtual);
@@ -170,10 +272,24 @@
     capa.style.backgroundImage = url ? `url("${url}")` : '';
 
     const ehTreino = diaAtual === 'treino';
+    const ehEstudo = diaAtual === 'estudo';
     $('cabecalho-treino').hidden = !ehTreino;
-    $('form-dia').hidden = ehTreino;
-    $('dica-dia').textContent = ehTreino ? 'Toque no exercício para marcar como feito. Amanhã o app troca sozinho para o treino do dia.' : 'As marcações zeram sozinhas todo dia. A lista fica.';
-    if (ehTreino) { $('dia-vazio').hidden = true; desenharTreino(); return; }
+    $('cabecalho-estudo').hidden = !ehEstudo;
+    $('materias-estudo').hidden = !ehEstudo;
+    $('criterio-estudo').hidden = !ehEstudo;
+    $('form-dia').hidden = true;
+    $('dia-vazio').hidden = true;
+    $('lista-dia').innerHTML = '';
+    if (ehTreino) {
+      $('dica-dia').textContent = 'Toque no exercício para marcar como feito. Amanhã o app troca sozinho para o treino do dia.';
+      desenharTreino();
+      return;
+    }
+    if (ehEstudo) {
+      $('dica-dia').textContent = 'Toque na matéria para ver os conteúdos. O que você marcar como estudado fica marcado de vez.';
+      desenharEstudo();
+      return;
+    }
 
     const lista = $('lista-dia');
     lista.innerHTML = '';
