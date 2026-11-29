@@ -12,7 +12,8 @@ const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota', 'filme', 'serie', 'j
 const IMAGENS = ['treino', 'estudo', 'leitura', 'filmes', 'jogos'];            // banners
 const IMAGEM_EXERCICIO = /^ex-EX\d{2}$/;           // imagens dos exercícios (ex-EX13)
 const IMAGEM_CAPA = /^capa-[A-Za-z0-9]{4,40}$/;     // capas dos livros (capa-<id do livro>)
-const LIMITE_LOTE = 300;               // registros por sincronização
+const LIMITE_LOTE = 300;               // registros recebidos por pedido (o app manda em lotes de 250)
+const LIMITE_PAGINA = 1000;            // registros devolvidos por página
 const LIMITE_IMAGEM = 1_500_000;       // ~1,5 MB por imagem (já reduzida no app)
 
 // ---------- Utilidades ----------
@@ -140,12 +141,25 @@ async function sincronizar(db, dados) {
   }
   if (gravacoes.length) await db.batch(gravacoes);
 
-  // Devolve o que mudou desde a última vez deste aparelho
+  // "Só enviar": o app manda o que acumulou em lotes e só depois baixa as novidades
+  if (dados.soEnviar) return { aceitos: recebidos.length, agora };
+
+  // Devolve o que mudou desde a última vez deste aparelho, em páginas.
   // (">=" para não perder nada gravado no mesmo milissegundo; repetir é inofensivo)
+  // A página seguinte continua de onde parou: (versão, id) do último que veio.
   const desde = Number(dados.desde) || 0;
-  const { results: regs } = await db.prepare(`SELECT dados FROM registros WHERE versao >= ? ORDER BY versao LIMIT 2000`).bind(desde).all();
-  const { results: imgs } = await db.prepare(`SELECT id, url, atualizado FROM imagens WHERE versao >= ?`).bind(desde).all();
-  return { registros: regs.map((x) => JSON.parse(x.dados)), imagens: imgs, agora };
+  const depoisDe = typeof dados.depoisDe === 'string' ? dados.depoisDe.slice(0, 64) : '';
+  const { results: regs } = await db.prepare(
+    `SELECT id, versao, dados FROM registros WHERE versao > ?1 OR (versao = ?1 AND id > ?2) ORDER BY versao, id LIMIT ?3`
+  ).bind(desde, depoisDe, LIMITE_PAGINA).all();
+  // As imagens vêm só na primeira página
+  const imgs = depoisDe ? [] : (await db.prepare(`SELECT id, url, atualizado FROM imagens WHERE versao >= ?`).bind(desde).all()).results;
+  const ultimo = regs.at(-1);
+  return {
+    aceitos: recebidos.length, agora,
+    registros: regs.map((x) => JSON.parse(x.dados)), imagens: imgs,
+    mais: regs.length === LIMITE_PAGINA, cursor: ultimo ? { versao: ultimo.versao, id: ultimo.id } : null,
+  };
 }
 
 // ---------- TMDB ----------
