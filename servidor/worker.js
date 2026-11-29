@@ -11,6 +11,7 @@ const ORIGENS = ['https://joao01900.github.io'];
 const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota'];
 const IMAGENS = ['treino', 'estudo'];            // banners
 const IMAGEM_EXERCICIO = /^ex-EX\d{2}$/;           // imagens dos exercícios (ex-EX13)
+const IMAGEM_CAPA = /^capa-[A-Za-z0-9]{4,40}$/;     // capas dos livros (capa-<id do livro>)
 const LIMITE_LOTE = 300;               // registros por sincronização
 const LIMITE_IMAGEM = 1_500_000;       // ~1,5 MB por imagem (já reduzida no app)
 
@@ -72,7 +73,14 @@ function limpar(r) {
   // Leitura: o livro (com a página em que você está) e as anotações tiradas dele
   const inteiro = (v) => Math.max(0, Math.min(100000, Math.floor(Number(v) || 0)));
   if (r.tipo === 'livro') {
-    return { ...base, titulo: texto(r.titulo, 200), autor: texto(r.autor, 200), pagina: inteiro(r.pagina), total: inteiro(r.total), lido: Boolean(r.lido) };
+    const data = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
+    const status = ['iniciar', 'lendo', 'terminado'].includes(r.status) ? r.status : (r.lido ? 'terminado' : 'lendo');
+    return {
+      ...base, titulo: texto(r.titulo, 200), autor: texto(r.autor, 200), status,
+      totalPaginas: inteiro(r.totalPaginas), totalPosicoes: inteiro(r.totalPosicoes), posicao: inteiro(r.posicao),
+      avaliacao: Math.max(0, Math.min(5, Math.round((Number(r.avaliacao) || 0) * 10) / 10)),
+      inicio: data(r.inicio), fim: data(r.fim),
+    };
   }
   if (r.tipo === 'nota') {
     return { ...base, livroId: texto(r.livroId, 64), texto: texto(r.texto, 5000), pagina: inteiro(r.pagina) };
@@ -137,7 +145,7 @@ async function atender(request, env, responder) {
   // Troca a imagem de um banner (o app só mostra essa opção no PC)
   if (metodo === 'POST' && pathname === '/imagem') {
     const id = String(dados.id);
-    if (!IMAGENS.includes(id) && !IMAGEM_EXERCICIO.test(id)) return responder({ erro: 'Banner inválido.' }, 400);
+    if (!IMAGENS.includes(id) && !IMAGEM_EXERCICIO.test(id) && !IMAGEM_CAPA.test(id)) return responder({ erro: 'Banner inválido.' }, 400);
     const agora = Date.now();
     if (!dados.url) {
       // Remover: guarda vazio para os outros aparelhos saberem que saiu
