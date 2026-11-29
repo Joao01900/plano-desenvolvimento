@@ -9,7 +9,7 @@
 
 const ORIGENS = ['https://joao01900.github.io'];
 const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota', 'filme'];
-const IMAGENS = ['treino', 'estudo'];            // banners
+const IMAGENS = ['treino', 'estudo', 'leitura', 'filmes'];            // banners
 const IMAGEM_EXERCICIO = /^ex-EX\d{2}$/;           // imagens dos exercícios (ex-EX13)
 const IMAGEM_CAPA = /^capa-[A-Za-z0-9]{4,40}$/;     // capas dos livros (capa-<id do livro>)
 const LIMITE_LOTE = 300;               // registros por sincronização
