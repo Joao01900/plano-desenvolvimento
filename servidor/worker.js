@@ -8,7 +8,7 @@
 // =====================================================
 
 const ORIGENS = ['https://joao01900.github.io'];
-const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota'];
+const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota', 'filme'];
 const IMAGENS = ['treino', 'estudo'];            // banners
 const IMAGEM_EXERCICIO = /^ex-EX\d{2}$/;           // imagens dos exercícios (ex-EX13)
 const IMAGEM_CAPA = /^capa-[A-Za-z0-9]{4,40}$/;     // capas dos livros (capa-<id do livro>)
@@ -82,6 +82,14 @@ function limpar(r) {
       inicio: data(r.inicio), fim: data(r.fim),
     };
   }
+  if (r.tipo === 'filme') {
+    return {
+      ...base, titulo: texto(r.titulo, 200), diretor: texto(r.diretor, 200), generos: texto(r.generos, 200),
+      ano: inteiro(r.ano), status: r.status === 'assistido' ? 'assistido' : 'assistir',
+      nota: Math.max(0, Math.min(5, Math.round((Number(r.nota) || 0) * 10) / 10)),
+      assistidoEm: /^\d{4}-\d{2}-\d{2}$/.test(r.assistidoEm || '') ? r.assistidoEm : null,
+    };
+  }
   if (r.tipo === 'nota') {
     return { ...base, livroId: texto(r.livroId, 64), texto: texto(r.texto, 5000), pagina: inteiro(r.pagina) };
   }
@@ -117,6 +125,17 @@ async function sincronizar(db, dados) {
   const { results: regs } = await db.prepare(`SELECT dados FROM registros WHERE versao >= ? ORDER BY versao LIMIT 2000`).bind(desde).all();
   const { results: imgs } = await db.prepare(`SELECT id, url, atualizado FROM imagens WHERE versao >= ?`).bind(desde).all();
   return { registros: regs.map((x) => JSON.parse(x.dados)), imagens: imgs, agora };
+}
+
+// ---------- TMDB ----------
+// Aceita os dois tipos de chave: o "token de leitura" (longo) ou a "chave da API" (curta)
+async function tmdb(env, caminho) {
+  const chave = env.TMDB_TOKEN.trim();
+  const longa = chave.length > 40;
+  const url = `https://api.themoviedb.org/3${caminho}${longa ? '' : `${caminho.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(chave)}`}`;
+  const r = await fetch(url, { headers: longa ? { Authorization: `Bearer ${chave}`, accept: 'application/json' } : { accept: 'application/json' } });
+  if (!r.ok) throw new Error(`TMDB ${r.status}`);
+  return r.json();
 }
 
 // ---------- Rotas ----------
@@ -160,6 +179,43 @@ async function atender(request, env, responder) {
     return responder({ ok: true, agora });
   }
 
+  // ---------- Filmes: busca no TMDB (a chave fica só aqui, como segredo TMDB_TOKEN) ----------
+  if (metodo === 'GET' && pathname === '/filmes/buscar') {
+    const q = new URL(request.url).searchParams.get('q')?.trim().slice(0, 100);
+    if (!q) return responder({ erro: 'Digite o nome do filme.' }, 400);
+    if (!env.TMDB_TOKEN) return responder({ erro: 'A chave do TMDB ainda não foi colocada no servidor.' }, 503);
+    const lista = await tmdb(env, `/search/movie?query=${encodeURIComponent(q)}&language=pt-BR&include_adult=false`);
+    const top = (lista.results || []).slice(0, 6);
+    // Para cada filme, busca os detalhes (gêneros em português e o diretor)
+    const filmes = await Promise.all(top.map(async (f) => {
+      const d = await tmdb(env, `/movie/${f.id}?language=pt-BR&append_to_response=credits`).catch(() => null);
+      const diretores = (d?.credits?.crew || []).filter((c) => c.job === 'Director').map((c) => c.name);
+      return {
+        tmdb: f.id, titulo: f.title, original: f.original_title, ano: Number((f.release_date || '').slice(0, 4)) || 0,
+        generos: (d?.genres || []).map((g) => g.name).join(', '), diretor: [...new Set(diretores)].slice(0, 2).join(', '),
+        poster: f.poster_path || '',
+      };
+    }));
+    return responder({ filmes });
+  }
+  // Baixa o cartaz do TMDB e guarda como a capa do filme (igual às outras imagens)
+  if (metodo === 'POST' && pathname === '/filmes/capa') {
+    const id = String(dados.id), poster = String(dados.poster || '');
+    if (!IMAGEM_CAPA.test(id) || !/^\/[A-Za-z0-9_-]{5,60}\.(jpg|png)$/.test(poster)) return responder({ erro: 'Capa inválida.' }, 400);
+    const img = await fetch(`https://image.tmdb.org/t/p/w342${poster}`);
+    if (!img.ok) return responder({ erro: 'Não consegui baixar o cartaz.' }, 502);
+    const bytes = new Uint8Array(await img.arrayBuffer());
+    if (bytes.length > 1_000_000) return responder({ erro: 'Cartaz grande demais.' }, 400);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const tipo = poster.endsWith('.png') ? 'png' : 'jpeg';
+    const url = `data:image/${tipo};base64,${btoa(bin)}`;
+    const agora = Date.now();
+    await db.prepare(`INSERT INTO imagens (id, url, atualizado, versao) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET url = excluded.url, atualizado = excluded.atualizado, versao = excluded.versao`)
+      .bind(id, url, agora, agora).run();
+    return responder({ ok: true, url, agora });
+  }
+
   // Gera um link novo: o antigo para de funcionar em todos os aparelhos
   if (metodo === 'POST' && pathname === '/novo-link') return responder({ token: await trocarToken(db) });
 
@@ -182,6 +238,7 @@ export default {
       return await atender(request, env, responder);
     } catch (erro) {
       console.error(erro);
+      if (String(erro.message).startsWith('TMDB 401')) return responder({ erro: 'A chave do TMDB foi recusada. Confira se colou a chave certa.' }, 502);
       return responder({ erro: 'erro interno' }, 500);
     }
   },
