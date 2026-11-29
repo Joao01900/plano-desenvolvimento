@@ -8,7 +8,7 @@
 // =====================================================
 
 const ORIGENS = ['https://joao01900.github.io'];
-const TIPOS = ['item', 'treino', 'estudo'];
+const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota'];
 const IMAGENS = ['treino', 'estudo'];            // banners
 const IMAGEM_EXERCICIO = /^ex-EX\d{2}$/;           // imagens dos exercícios (ex-EX13)
 const LIMITE_LOTE = 300;               // registros por sincronização
@@ -68,6 +68,14 @@ function limpar(r) {
       categoria: ['projeto', 'objetivo', 'ideia'].includes(r.categoria) ? r.categoria : 'projeto',
       status: ['pendente', 'desenvolvimento', 'concluido'].includes(r.status) ? r.status : 'pendente',
     };
+  }
+  // Leitura: o livro (com a página em que você está) e as anotações tiradas dele
+  const inteiro = (v) => Math.max(0, Math.min(100000, Math.floor(Number(v) || 0)));
+  if (r.tipo === 'livro') {
+    return { ...base, titulo: texto(r.titulo, 200), autor: texto(r.autor, 200), pagina: inteiro(r.pagina), total: inteiro(r.total), lido: Boolean(r.lido) };
+  }
+  if (r.tipo === 'nota') {
+    return { ...base, livroId: texto(r.livroId, 64), texto: texto(r.texto, 5000), pagina: inteiro(r.pagina) };
   }
   // treino / estudo: itens de checklist que zeram a cada dia
   return {
