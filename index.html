@@ -58,6 +58,10 @@
       <span class="banner-texto"><span class="banner-titulo">Leitura</span><span id="progresso-leitura" class="banner-sub"></span></span>
     </button>
 
+    <button id="banner-filmes" class="banner banner-filmes">
+      <span class="banner-texto"><span class="banner-titulo">Filmes</span><span id="progresso-filmes" class="banner-sub"></span></span>
+    </button>
+
     <div class="secao-titulo"><h2 id="titulo-aba">Pendentes</h2></div>
     <ul id="lista-itens" class="lista"></ul>
     <p id="lista-vazia" class="vazio" hidden></p>
@@ -192,6 +196,70 @@
       <button class="aba aba-leitura" data-status="lendo"><span>Em leitura</span><span class="conta-aba" id="conta-lendo"></span></button>
       <button class="aba aba-leitura" data-status="iniciar"><span>A iniciar</span><span class="conta-aba" id="conta-iniciar"></span></button>
       <button class="aba aba-leitura" data-status="terminado"><span>Terminados</span><span class="conta-aba" id="conta-terminado"></span></button>
+    </nav>
+  </section>
+
+  <!-- TELA 2c: filmes — abas Quero assistir / Assistidos -->
+  <section id="tela-filmes" class="tela tela-com-abas" hidden>
+    <header class="topo">
+      <button id="btn-voltar-filmes" class="btn-icone" aria-label="Voltar">←</button>
+      <h1 id="titulo-filmes" class="titulo-menor">Filmes</h1>
+      <button id="btn-novo-filme" class="btn-texto">+ Filme</button>
+    </header>
+
+    <div id="filmes-lista">
+      <ul id="lista-filmes" class="lista-livros"></ul>
+      <p id="filmes-vazio" class="vazio" hidden></p>
+    </div>
+
+    <div id="filme-detalhe" hidden>
+      <div id="cartao-filme-detalhe"></div>
+      <div class="bloco-posicao">
+        <label class="pagina-campo">Sua nota <input id="filme-nota" type="text" inputmode="decimal" maxlength="3" placeholder="0 a 5"></label>
+        <button id="btn-salvar-nota" class="btn-primario">Salvar nota</button>
+      </div>
+      <div class="segmentos" id="seg-status-filme">
+        <button data-v="assistir">Quero assistir</button><button data-v="assistido">Assistido</button>
+      </div>
+      <div class="botoes">
+        <button id="btn-editar-filme" class="btn-texto">Editar</button>
+        <button id="btn-apagar-filme" class="btn-texto perigo">Apagar filme</button>
+      </div>
+      <p id="aviso-filme" class="aviso" aria-live="polite"></p>
+    </div>
+
+    <form id="form-filme" class="bloco" hidden>
+      <h2 id="titulo-form-filme">Novo filme</h2>
+      <div class="linha-adicionar">
+        <input id="filme-busca" class="campo" placeholder="Nome do filme" autocomplete="off">
+        <button id="btn-buscar-filme" class="btn-primario" type="button">Buscar</button>
+      </div>
+      <p class="suave pequeno">Busque o filme e toque no certo: o app preenche gênero, diretor, ano e a capa sozinho.</p>
+      <p id="aviso-busca-filme" class="aviso" aria-live="polite"></p>
+      <div id="resultados-filme" class="resultados-filme"></div>
+
+      <div id="escolhido-filme" class="escolhido-filme" hidden></div>
+      <label class="rotulo-campo">Nome do filme<input id="filme-titulo" class="campo" maxlength="200" required></label>
+      <label class="rotulo-campo">Diretor<input id="filme-diretor" class="campo" maxlength="200"></label>
+      <div class="dois-campos">
+        <label class="rotulo-campo">Gênero<input id="filme-generos" class="campo" maxlength="200"></label>
+        <label class="rotulo-campo">Ano<input id="filme-ano" class="campo" type="number" inputmode="numeric" min="0"></label>
+      </div>
+      <div class="dois-campos">
+        <label class="rotulo-campo">Sua nota (0 a 5)<input id="filme-nota-form" class="campo" type="text" inputmode="decimal" maxlength="3" placeholder="ex.: 4,5"></label>
+        <label class="rotulo-campo" id="rotulo-status-filme">Colocar em
+          <select id="filme-status" class="campo"><option value="assistir">Quero assistir</option><option value="assistido">Assistidos</option></select>
+        </label>
+      </div>
+      <div class="botoes">
+        <button class="btn-primario" type="submit">Salvar</button>
+        <button id="btn-cancelar-filme" class="btn-texto" type="button">Cancelar</button>
+      </div>
+    </form>
+
+    <nav class="abas abas-2" aria-label="Filmes">
+      <button class="aba aba-filmes" data-status="assistir"><span>Quero assistir</span><span class="conta-aba" id="conta-assistir"></span></button>
+      <button class="aba aba-filmes" data-status="assistido"><span>Assistidos</span><span class="conta-aba" id="conta-assistido"></span></button>
     </nav>
   </section>
 

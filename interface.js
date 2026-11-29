@@ -6,7 +6,7 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
-  const telas = { entrada: $('tela-entrada'), inicio: $('tela-inicio'), dia: $('tela-dia'), leitura: $('tela-leitura'), item: $('tela-item'), config: $('tela-config') };
+  const telas = { entrada: $('tela-entrada'), inicio: $('tela-inicio'), dia: $('tela-dia'), leitura: $('tela-leitura'), filmes: $('tela-filmes'), item: $('tela-item'), config: $('tela-config') };
   const NOMES_STATUS = { pendente: 'Pendentes', desenvolvimento: 'Em desenvolvimento', concluido: 'Concluídos' };
   const NOMES_CATEGORIA = { projeto: 'Projeto', objetivo: 'Objetivo', ideia: 'Ideia' };
   const DIA = {
@@ -89,6 +89,8 @@
     $('progresso-leitura').textContent = livro
       ? `${livro.titulo} — pág. ${Dados.paginaAtual(livro)} de ${livro.totalPaginas} (${Dados.porcentagem(livro)}%) · ${Dados.diasLendo(livro)} dia(s)`
       : 'Toque para colocar o livro que você está lendo';
+    const nA = Dados.filmes('assistir').length, nV = Dados.filmes('assistido').length;
+    $('progresso-filmes').textContent = nA || nV ? `${nA} para assistir · ${nV} assistido(s)` : 'Toque para adicionar filmes';
 
     for (const s of Object.keys(NOMES_STATUS)) {
       const n = Dados.itensDoStatus(s).length;
@@ -382,6 +384,205 @@
       aviso($('aviso-capa'), 'Capa trocada. Aparece no celular na próxima sincronização.');
       desenharDetalheLivro();
     } catch (e) { aviso($('aviso-capa'), e.message, true); }
+  });
+
+  // ---------- Filmes ----------
+  $('banner-filmes').addEventListener('click', () => { abaFilmes = 'assistir'; modoFilmes = 'lista'; desenharFilmes(); abrir('filmes'); });
+  let abaFilmes = 'assistir';    // assistir | assistido
+  let modoFilmes = 'lista';      // lista | detalhe | form
+  let filmeAberto = null;
+  let editandoFilme = null;
+  let posterEscolhido = '';      // caminho do cartaz no TMDB escolhido na busca
+  const lerNota = (v) => Math.max(0, Math.min(5, Number(String(v).replace(',', '.')) || 0));
+  const notaTexto = (n) => `${String(n).replace('.', ',')}/5`;
+
+  function cartaoFilme(f) {
+    const c = document.createElement('div');
+    c.className = 'cartao-livro';
+    const capa = document.createElement('div');
+    capa.className = 'capa-livro';
+    const url = Dados.imagem(`capa-${f.id}`);
+    if (url) capa.style.backgroundImage = `url("${url}")`; else capa.textContent = f.titulo.slice(0, 1).toUpperCase();
+    const meio = document.createElement('div');
+    meio.className = 'meio-livro';
+    const nome = document.createElement('h3'); nome.textContent = f.titulo + (f.ano ? ` (${f.ano})` : '');
+    meio.append(nome);
+    if (f.diretor) meio.append(linhaInfo('Diretor', f.diretor));
+    if (f.generos) {
+      const g = document.createElement('div'); g.className = 'generos';
+      for (const nomeG of f.generos.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4)) {
+        const t = document.createElement('span'); t.className = 'genero'; t.textContent = nomeG; g.append(t);
+      }
+      meio.append(g);
+    }
+    const lado = document.createElement('div');
+    lado.className = 'lado-livro';
+    const nota = document.createElement('span');
+    nota.className = 'nota-filme';
+    nota.textContent = f.nota ? `★ ${String(f.nota).replace('.', ',')}` : '★ —';
+    const st = document.createElement('span');
+    st.className = 'dias-livro';
+    st.textContent = f.status === 'assistido' ? (f.assistidoEm ? `visto ${f.assistidoEm.split('-').reverse().slice(0, 2).join('/')}` : 'visto') : 'na lista';
+    lado.append(nota, st);
+    c.append(capa, meio, lado);
+    return c;
+  }
+
+  function desenharFilmes() {
+    $('filmes-lista').hidden = modoFilmes !== 'lista';
+    $('filme-detalhe').hidden = modoFilmes !== 'detalhe';
+    $('form-filme').hidden = modoFilmes !== 'form';
+    $('btn-novo-filme').hidden = modoFilmes !== 'lista';
+    telas.filmes.querySelector('.abas').hidden = modoFilmes !== 'lista';
+    for (const st of ['assistir', 'assistido']) $(`conta-${st}`).textContent = Dados.filmes(st).length || '';
+    document.querySelectorAll('.aba-filmes').forEach((a) => a.classList.toggle('ativa', a.dataset.status === abaFilmes));
+    if (modoFilmes === 'lista') {
+      $('titulo-filmes').textContent = 'Filmes';
+      const ul = $('lista-filmes');
+      ul.innerHTML = '';
+      const lista = Dados.filmes(abaFilmes);
+      for (const f of lista) {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.className = 'botao-cartao';
+        b.append(cartaoFilme(f));
+        b.addEventListener('click', () => { filmeAberto = f.id; modoFilmes = 'detalhe'; aviso($('aviso-filme'), ''); desenharFilmes(); scrollTo(0, 0); });
+        li.append(b);
+        ul.append(li);
+      }
+      $('filmes-vazio').hidden = lista.length > 0;
+      $('filmes-vazio').textContent = abaFilmes === 'assistir' ? 'Nenhum filme na lista. Toque em + Filme.' : 'Nenhum filme assistido ainda.';
+    } else if (modoFilmes === 'detalhe') {
+      const f = Dados.obter(filmeAberto);
+      if (!f) { modoFilmes = 'lista'; desenharFilmes(); return; }
+      $('titulo-filmes').textContent = f.status === 'assistido' ? 'Assistido' : 'Quero assistir';
+      const box = $('cartao-filme-detalhe'); box.innerHTML = ''; box.append(cartaoFilme(f));
+      if (document.activeElement !== $('filme-nota')) $('filme-nota').value = f.nota ? String(f.nota).replace('.', ',') : '';
+      marcarSegmento('seg-status-filme', f.status);
+    }
+  }
+
+  $('btn-voltar-filmes').addEventListener('click', () => {
+    if (modoFilmes !== 'lista') { modoFilmes = 'lista'; editandoFilme = null; desenharFilmes(); } else voltar();
+  });
+  document.querySelectorAll('.aba-filmes').forEach((a) => a.addEventListener('click', () => { abaFilmes = a.dataset.status; desenharFilmes(); }));
+  $('btn-salvar-nota').addEventListener('click', () => {
+    const f = Dados.obter(filmeAberto); if (!f) return;
+    Dados.salvar({ ...f, nota: lerNota($('filme-nota').value) });
+    aviso($('aviso-filme'), 'Nota salva.');
+    $('filme-nota').blur();
+    desenharFilmes();
+  });
+  $('seg-status-filme').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || !filmeAberto) return;
+    Dados.mudarStatusFilme(filmeAberto, b.dataset.v);
+    abaFilmes = b.dataset.v;
+    desenharFilmes();
+  });
+  let confirmandoFilme = false;
+  $('btn-apagar-filme').addEventListener('click', () => {
+    if (!filmeAberto) return;
+    if (!confirmandoFilme) { confirmandoFilme = true; $('btn-apagar-filme').textContent = 'Toque de novo para apagar'; setTimeout(() => { confirmandoFilme = false; $('btn-apagar-filme').textContent = 'Apagar filme'; }, 4000); return; }
+    confirmandoFilme = false; $('btn-apagar-filme').textContent = 'Apagar filme';
+    Dados.apagar(filmeAberto); filmeAberto = null; modoFilmes = 'lista'; desenharFilmes();
+  });
+
+  function abrirFormFilme(f) {
+    editandoFilme = f ? f.id : null;
+    posterEscolhido = '';
+    $('titulo-form-filme').textContent = f ? 'Editar filme' : 'Novo filme';
+    $('filme-busca').value = f ? f.titulo : '';
+    $('filme-titulo').value = f ? f.titulo : '';
+    $('filme-diretor').value = f ? f.diretor : '';
+    $('filme-generos').value = f ? f.generos : '';
+    $('filme-ano').value = f && f.ano ? f.ano : '';
+    $('filme-nota-form').value = f && f.nota ? String(f.nota).replace('.', ',') : '';
+    $('filme-status').value = f ? f.status : abaFilmes;
+    $('rotulo-status-filme').hidden = Boolean(f);
+    $('resultados-filme').innerHTML = '';
+    $('escolhido-filme').hidden = true;
+    aviso($('aviso-busca-filme'), '');
+    modoFilmes = 'form';
+    desenharFilmes();
+    scrollTo(0, 0);
+    $('filme-busca').focus();
+  }
+  $('btn-novo-filme').addEventListener('click', () => abrirFormFilme(null));
+  $('btn-editar-filme').addEventListener('click', () => abrirFormFilme(Dados.obter(filmeAberto)));
+  $('btn-cancelar-filme').addEventListener('click', () => { modoFilmes = editandoFilme ? 'detalhe' : 'lista'; editandoFilme = null; desenharFilmes(); });
+
+  // Busca no TMDB (pelo nosso servidor, que guarda a chave)
+  async function buscarFilme() {
+    const q = $('filme-busca').value.trim();
+    if (!q) return;
+    const caixa = $('resultados-filme');
+    caixa.innerHTML = '';
+    aviso($('aviso-busca-filme'), 'Procurando…');
+    try {
+      const r = await Conta.pedir(`/filmes/buscar?q=${encodeURIComponent(q)}`);
+      if (!r.filmes.length) { aviso($('aviso-busca-filme'), 'Não achei. Tente outro nome (ou o nome original em inglês).', true); return; }
+      aviso($('aviso-busca-filme'), 'Toque no filme certo.');
+      for (const f of r.filmes) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'resultado-filme';
+        const img = document.createElement('div');
+        img.className = 'capa-mini';
+        if (f.poster) img.style.backgroundImage = `url("https://image.tmdb.org/t/p/w154${f.poster}")`;
+        const txt = document.createElement('div');
+        const t = document.createElement('b'); t.textContent = `${f.titulo}${f.ano ? ` (${f.ano})` : ''}`;
+        const d = document.createElement('span'); d.className = 'suave pequeno';
+        d.textContent = [f.diretor, f.generos].filter(Boolean).join(' · ') || f.original;
+        txt.append(t, d);
+        b.append(img, txt);
+        b.addEventListener('click', () => {
+          $('filme-titulo').value = f.titulo;
+          $('filme-diretor').value = f.diretor;
+          $('filme-generos').value = f.generos;
+          $('filme-ano').value = f.ano || '';
+          posterEscolhido = f.poster;
+          caixa.innerHTML = '';
+          const esc = $('escolhido-filme');
+          esc.hidden = false;
+          esc.innerHTML = '';
+          esc.append(img.cloneNode(), Object.assign(document.createElement('span'), { textContent: 'Escolhido. Confira os campos e toque em Salvar.' }));
+          aviso($('aviso-busca-filme'), '');
+        });
+        caixa.append(b);
+      }
+    } catch (e) { aviso($('aviso-busca-filme'), e.message, true); }
+  }
+  $('btn-buscar-filme').addEventListener('click', buscarFilme);
+  $('filme-busca').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); buscarFilme(); } });
+
+  $('form-filme').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const dados = {
+      titulo: $('filme-titulo').value.trim() || $('filme-busca').value.trim(),
+      diretor: $('filme-diretor').value.trim(),
+      generos: $('filme-generos').value.trim(),
+      ano: Math.max(0, Math.floor(Number($('filme-ano').value) || 0)),
+      nota: lerNota($('filme-nota-form').value),
+    };
+    if (!dados.titulo) return;
+    const atual = editandoFilme && Dados.obter(editandoFilme);
+    if (atual) filmeAberto = Dados.salvar({ ...atual, ...dados }).id;
+    else { const st = $('filme-status').value; filmeAberto = Dados.novoFilme({ ...dados, status: st }).id; abaFilmes = st; }
+    editandoFilme = null;
+    modoFilmes = 'detalhe';
+    desenharFilmes();
+    // A capa: o servidor baixa o cartaz do TMDB e guarda
+    if (posterEscolhido) {
+      const id = `capa-${filmeAberto}`;
+      aviso($('aviso-filme'), 'Puxando a capa…');
+      try {
+        const r = await Conta.pedir('/filmes/capa', { metodo: 'POST', dados: { id, poster: posterEscolhido } });
+        Dados.guardarImagem(id, r.url);
+        aviso($('aviso-filme'), 'Capa colocada.');
+        desenharFilmes();
+      } catch (err) { aviso($('aviso-filme'), err.message, true); }
+      posterEscolhido = '';
+    }
   });
 
   // ---------- Buscar capa na internet (Open Library; Google Livros como 2ª tentativa) ----------
@@ -938,6 +1139,7 @@
     if (!telas.inicio.hidden) desenharInicio();
     else if (!telas.dia.hidden) desenharDia();
     else if (!telas.leitura.hidden && modoLeitura !== 'form') desenharLeitura();
+    else if (!telas.filmes.hidden && modoFilmes !== 'form') desenharFilmes();
     else if (!telas.config.hidden) desenharPrevias();
   });
 

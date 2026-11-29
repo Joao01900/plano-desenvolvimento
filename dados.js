@@ -121,6 +121,17 @@ const Dados = (() => {
     apagar(id);
   }
 
+  // ---- Filmes ----
+  // filme → { id, tipo:'filme', titulo, diretor, generos, ano, nota, status:'assistir'|'assistido', assistidoEm }
+  const filmes = (status) => listar('filme', (f) => !status || f.status === status).sort((a, b) => b.atualizadoEm - a.atualizadoEm);
+  const novoFilme = (dados) => salvar({ id: novoId(), tipo: 'filme', titulo: '', diretor: '', generos: '', ano: 0, nota: 0, status: 'assistir', assistidoEm: null, ...dados,
+    ...(dados.status === 'assistido' && !dados.assistidoEm ? { assistidoEm: hoje() } : {}) });
+  function mudarStatusFilme(id, status) {
+    const f = registros[id];
+    if (!f) return;
+    salvar({ ...f, status, assistidoEm: status === 'assistido' ? (f.assistidoEm || hoje()) : null });
+  }
+
   // ---- Sequência de dias (🔥) ----
   // Um dia conta se você marcou pelo menos 1 item daquele tipo nele.
   // Se hoje ainda não marcou nada, a sequência de ontem continua "viva"
@@ -219,6 +230,7 @@ const Dados = (() => {
     meta, salvarMeta, hoje, quandoMudar,
     salvar, apagar, obter, itensDoStatus, novoItem,
     doDia, feitoHoje, progresso, adicionarDoDia, marcar, treinoFeito, marcarTreino, conteudoEstudado, marcarConteudo, progressoMaterias, sequencia,
+    filmes, novoFilme, mudarStatusFilme,
     livros, novoLivro, mudarStatusLivro, statusLivro, paginaAtual, porcentagem, diasLendo, notasDoLivro, novaNota, apagarLivro,
     imagem, guardarImagem,
     pendentesParaEnviar, confirmarEnvio, aplicarDoServidor, marcarTodosPendentes, limparTudo,
