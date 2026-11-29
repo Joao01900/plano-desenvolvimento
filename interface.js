@@ -83,6 +83,8 @@
     desenharSequencias();
     pintarBanner($('banner-treino'), 'treino');
     pintarBanner($('banner-estudo'), 'estudo');
+    pintarBanner($('banner-leitura'), 'leitura');
+    pintarBanner($('banner-filmes'), 'filmes');
     $('progresso-treino').textContent = textoProgresso('treino');
     $('progresso-estudo').textContent = textoProgresso('estudo');
     const livro = Dados.livros('lendo')[0];
@@ -979,7 +981,7 @@
     abrir('config');
   }
   function desenharPrevias() {
-    for (const id of ['treino', 'estudo']) {
+    for (const id of ['treino', 'estudo', 'leitura', 'filmes']) {
       const url = Dados.imagem(id);
       const el = $(`previa-${id}`);
       el.style.backgroundImage = url ? `url("${url}")` : '';
