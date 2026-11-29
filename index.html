@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6f5c">
+  <title>Plano</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icone-192.png">
+  <link rel="apple-touch-icon" href="icone-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- TELA 0: entrada (aparelho ainda sem acesso) -->
+  <section id="tela-entrada" class="tela" hidden>
+    <header class="topo"><h1>Plano</h1></header>
+    <div class="bloco">
+      <div id="entrada-link">
+        <h2>Abra seu link de acesso</h2>
+        <p class="suave">Para usar o Plano neste aparelho, abra o link de acesso. Ele fica em <b>Configurações → Conectar outro aparelho</b>, no aparelho onde você já usa o app.</p>
+      </div>
+      <div id="entrada-criar" hidden>
+        <h2>Primeiro acesso</h2>
+        <p class="suave">Ainda não existe conta neste servidor. Crie a sua: depois é só abrir o mesmo link nos outros aparelhos.</p>
+        <button id="btn-criar-conta" class="btn-primario">Criar minha conta</button>
+      </div>
+      <p id="aviso-entrada" class="aviso" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- TELA 1: início -->
+  <section id="tela-inicio" class="tela tela-com-abas" hidden>
+    <header class="topo">
+      <h1>Plano</h1>
+      <div class="topo-direita">
+        <span id="status-sync" class="status-sync"></span>
+        <button id="btn-config" class="btn-icone" aria-label="Configurações">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <button id="banner-treino" class="banner banner-treino">
+      <span class="banner-texto"><span class="banner-titulo">Treino do dia</span><span id="progresso-treino" class="banner-sub"></span></span>
+    </button>
+    <button id="banner-estudo" class="banner banner-estudo">
+      <span class="banner-texto"><span class="banner-titulo">Estudo do dia</span><span id="progresso-estudo" class="banner-sub"></span></span>
+    </button>
+
+    <div class="secao-titulo"><h2 id="titulo-aba">Pendentes</h2></div>
+    <ul id="lista-itens" class="lista"></ul>
+    <p id="lista-vazia" class="vazio" hidden></p>
+
+    <button id="btn-novo" class="fab">+ Novo</button>
+
+    <nav class="abas" aria-label="Status">
+      <button class="aba" data-status="pendente"><span>Pendentes</span><span class="conta-aba" id="conta-pendente"></span></button>
+      <button class="aba" data-status="desenvolvimento"><span>Em desenvolvimento</span><span class="conta-aba" id="conta-desenvolvimento"></span></button>
+      <button class="aba" data-status="concluido"><span>Concluídos</span><span class="conta-aba" id="conta-concluido"></span></button>
+    </nav>
+  </section>
+
+  <!-- TELA 2: Treino do dia / Estudo do dia (a mesma tela serve aos dois) -->
+  <section id="tela-dia" class="tela" hidden>
+    <header class="topo">
+      <button class="btn-icone btn-voltar" aria-label="Voltar">←</button>
+      <h1 id="titulo-dia" class="titulo-menor">Treino do dia</h1>
+      <span id="data-dia" class="suave pequeno"></span>
+    </header>
+    <div id="capa-dia" class="capa"></div>
+    <p class="suave pequeno">As marcações zeram sozinhas todo dia. A lista fica.</p>
+    <ul id="lista-dia" class="lista"></ul>
+    <p id="dia-vazio" class="vazio" hidden></p>
+    <form id="form-dia" class="linha-adicionar">
+      <input id="campo-dia" class="campo" autocomplete="off" maxlength="300" placeholder="Adicionar…" aria-label="Novo item">
+      <button class="btn-primario" type="submit">Adicionar</button>
+    </form>
+  </section>
+
+  <!-- TELA 3: item (projeto / objetivo / ideia) -->
+  <section id="tela-item" class="tela" hidden>
+    <header class="topo">
+      <button class="btn-icone btn-voltar" aria-label="Voltar">←</button>
+      <span id="status-salvo" class="suave pequeno"></span>
+      <button id="btn-apagar" class="btn-perigo">Apagar</button>
+    </header>
+    <input id="campo-titulo" class="campo-titulo" placeholder="Título" autocomplete="off" maxlength="200" aria-label="Título">
+    <div class="grupo">
+      <span class="rotulo">Tipo</span>
+      <div class="segmentos" id="seg-categoria">
+        <button data-v="projeto">Projeto</button><button data-v="objetivo">Objetivo</button><button data-v="ideia">Ideia</button>
+      </div>
+    </div>
+    <div class="grupo">
+      <span class="rotulo">Status</span>
+      <div class="segmentos" id="seg-status">
+        <button data-v="pendente">Pendente</button><button data-v="desenvolvimento">Em desenvolvimento</button><button data-v="concluido">Concluído</button>
+      </div>
+    </div>
+    <textarea id="campo-descricao" class="campo-texto" placeholder="Descrição, próximos passos, anotações…" aria-label="Descrição"></textarea>
+  </section>
+
+  <!-- TELA 4: configurações -->
+  <section id="tela-config" class="tela" hidden>
+    <header class="topo">
+      <button class="btn-icone btn-voltar" aria-label="Voltar">←</button>
+      <h1 class="titulo-menor">Configurações</h1>
+      <span></span>
+    </header>
+
+    <div class="bloco">
+      <h2>Sincronização</h2>
+      <p id="info-sync" class="suave"></p>
+      <button id="btn-sync" class="btn-secundario">Sincronizar agora</button>
+    </div>
+
+    <div class="bloco">
+      <h2>Conectar outro aparelho</h2>
+      <p class="suave">Abra este link no outro aparelho (celular ou PC). Ele entra na sua conta e passa a ver as mesmas coisas. Não mande para ninguém: é a chave da sua conta.</p>
+      <input id="campo-link" class="campo" readonly aria-label="Link de acesso">
+      <div class="botoes">
+        <button id="btn-copiar" class="btn-secundario">Copiar link</button>
+        <button id="btn-compartilhar" class="btn-secundario" hidden>Enviar…</button>
+      </div>
+      <button id="btn-novo-link" class="btn-texto">Gerar novo link (desconecta os outros aparelhos)</button>
+      <p id="aviso-link" class="aviso" aria-live="polite"></p>
+    </div>
+
+    <div class="bloco" id="bloco-imagens">
+      <h2>Imagens dos banners</h2>
+      <div id="imagens-pc">
+        <p class="suave">A imagem é reduzida antes de subir e aparece em todos os aparelhos.</p>
+        <div class="troca-imagem">
+          <div id="previa-treino" class="previa"></div>
+          <div><b>Treino do dia</b>
+            <div class="botoes">
+              <label class="btn-secundario">Escolher imagem<input type="file" accept="image/*" data-banner="treino" hidden></label>
+              <button class="btn-texto" data-remover="treino">Remover</button>
+            </div>
+          </div>
+        </div>
+        <div class="troca-imagem">
+          <div id="previa-estudo" class="previa"></div>
+          <div><b>Estudo do dia</b>
+            <div class="botoes">
+              <label class="btn-secundario">Escolher imagem<input type="file" accept="image/*" data-banner="estudo" hidden></label>
+              <button class="btn-texto" data-remover="estudo">Remover</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p id="imagens-celular" class="suave" hidden>A troca de imagem fica disponível só no computador.</p>
+      <p id="aviso-imagem" class="aviso" aria-live="polite"></p>
+    </div>
+
+    <div class="bloco">
+      <button id="btn-sair" class="btn-texto perigo">Sair deste aparelho</button>
+    </div>
+  </section>
+
+  <!-- A ordem importa: cada peça usa as anteriores -->
+  <script src="config.js"></script>
+  <script src="dados.js"></script>
+  <script src="conta.js"></script>
+  <script src="sincronizacao.js"></script>
+  <script src="interface.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  </script>
+</body>
+</html>

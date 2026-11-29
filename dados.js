@@ -1,0 +1,145 @@
+// =====================================================
+// PEÇA 1 — DADOS E REGRAS
+// Guarda tudo no aparelho (localStorage) e sabe o que ainda
+// precisa subir para o servidor.
+//
+// Tudo no app é um "registro". Existem 3 tipos:
+//  item   → { id, tipo:'item', titulo, descricao,
+//              categoria:'projeto'|'objetivo'|'ideia',
+//              status:'pendente'|'desenvolvimento'|'concluido' }
+//  treino → { id, tipo:'treino', texto, feitoEm:'2026-11-28'|null, ordem }
+//  estudo → { id, tipo:'estudo', texto, feitoEm, ordem }
+// Todos têm criadoEm, atualizadoEm e apagado (apagar vira uma "marca",
+// para o servidor avisar os outros aparelhos).
+// As imagens dos banners ficam separadas: { treino: 'data:...', estudo: '...' }
+// =====================================================
+
+const Dados = (() => {
+  const CHAVE_REG = 'plano-registros';
+  const CHAVE_IMG = 'plano-imagens';
+  const CHAVE_META = 'plano-meta';
+
+  function ler(chave, padrao) {
+    try {
+      const t = localStorage.getItem(chave);
+      return t ? JSON.parse(t) : padrao;
+    } catch { return padrao; }
+  }
+  function gravar(chave, valor) {
+    try { localStorage.setItem(chave, JSON.stringify(valor)); return true; } catch (e) { console.warn('Não salvou', chave, e); return false; }
+  }
+
+  let registros = ler(CHAVE_REG, {});   // { id: registro }
+  let imagens = ler(CHAVE_IMG, {});     // { treino: url, estudo: url }
+  const ouvintes = [];
+
+  const meta = () => ({ token: null, ultimaSync: 0, pendentes: [], ...ler(CHAVE_META, {}) });
+  const salvarMeta = (m) => gravar(CHAVE_META, m);
+
+  const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const hoje = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  function avisar() { ouvintes.forEach((f) => f()); }
+  const quandoMudar = (f) => ouvintes.push(f);
+
+  // Salva um registro e marca para subir ao servidor
+  function salvar(reg) {
+    const agora = Date.now();
+    const final = { criadoEm: agora, apagado: false, ...reg, atualizadoEm: Math.max(agora, (registros[reg.id]?.atualizadoEm || 0) + 1) };
+    registros[final.id] = final;
+    gravar(CHAVE_REG, registros);
+    const m = meta();
+    if (!m.pendentes.includes(final.id)) m.pendentes.push(final.id);
+    salvarMeta(m);
+    avisar();
+    return final;
+  }
+
+  const apagar = (id) => registros[id] && salvar({ ...registros[id], apagado: true });
+  const obter = (id) => (registros[id] && !registros[id].apagado ? registros[id] : null);
+
+  function listar(tipo, filtro = () => true) {
+    return Object.values(registros)
+      .filter((r) => r.tipo === tipo && !r.apagado && filtro(r))
+      .sort((a, b) => (tipo === 'item' ? b.atualizadoEm - a.atualizadoEm : (a.ordem - b.ordem) || (a.criadoEm - b.criadoEm)));
+  }
+
+  // ---- Itens (projetos, objetivos, ideias) ----
+  const itensDoStatus = (status) => listar('item', (r) => r.status === status);
+  const novoItem = (dados) => salvar({ id: novoId(), tipo: 'item', titulo: '', descricao: '', categoria: 'projeto', status: 'pendente', ...dados });
+
+  // ---- Treino e Estudo do dia (checklist que zera todo dia) ----
+  const doDia = (tipo) => listar(tipo);
+  const feitoHoje = (r) => r.feitoEm === hoje();
+  function progresso(tipo) {
+    const lista = doDia(tipo);
+    return { feitos: lista.filter(feitoHoje).length, total: lista.length };
+  }
+  function adicionarDoDia(tipo, texto) {
+    const ordem = Math.max(0, ...doDia(tipo).map((r) => r.ordem || 0)) + 1;
+    return salvar({ id: novoId(), tipo, texto, feitoEm: null, ordem });
+  }
+  const marcar = (id, feito) => registros[id] && salvar({ ...registros[id], feitoEm: feito ? hoje() : null });
+
+  // ---- Imagens dos banners ----
+  const imagem = (id) => imagens[id] || '';
+  function guardarImagem(id, url) {
+    if (url) imagens[id] = url; else delete imagens[id];
+    if (!gravar(CHAVE_IMG, imagens)) console.warn('Imagem não coube no aparelho; fica só no servidor.');
+    avisar();
+  }
+
+  // ---- Conversa com a sincronização ----
+  function pendentesParaEnviar() {
+    return meta().pendentes.map((id) => registros[id]).filter(Boolean);
+  }
+  // Tira da fila só o que não mudou de novo enquanto o envio acontecia
+  function confirmarEnvio(enviados) {
+    const m = meta();
+    const ok = new Set(enviados.filter((r) => registros[r.id]?.atualizadoEm === r.atualizadoEm).map((r) => r.id));
+    m.pendentes = m.pendentes.filter((id) => !ok.has(id));
+    salvarMeta(m);
+  }
+  // Aplica o que veio do servidor. Devolve true se algo mudou na tela.
+  function aplicarDoServidor(lista, imgs) {
+    let mudou = false;
+    const pend = new Set(meta().pendentes);
+    for (const r of lista || []) {
+      const local = registros[r.id];
+      if (local && (local.atualizadoEm > r.atualizadoEm || (pend.has(r.id) && local.atualizadoEm >= r.atualizadoEm))) continue;
+      if (local && local.atualizadoEm === r.atualizadoEm) continue;
+      registros[r.id] = r;
+      mudou = true;
+    }
+    if (mudou) gravar(CHAVE_REG, registros);
+    for (const i of imgs || []) {
+      if ((imagens[i.id] || '') !== i.url) {
+        if (i.url) imagens[i.id] = i.url; else delete imagens[i.id];
+        mudou = true;
+      }
+    }
+    if (imgs && imgs.length) gravar(CHAVE_IMG, imagens);
+    if (mudou) avisar();
+    return mudou;
+  }
+  function marcarTodosPendentes() {
+    const m = meta();
+    m.pendentes = Object.keys(registros);
+    salvarMeta(m);
+  }
+  function limparTudo() {
+    registros = {}; imagens = {};
+    gravar(CHAVE_REG, registros); gravar(CHAVE_IMG, imagens);
+  }
+
+  return {
+    meta, salvarMeta, hoje, quandoMudar,
+    salvar, apagar, obter, itensDoStatus, novoItem,
+    doDia, feitoHoje, progresso, adicionarDoDia, marcar,
+    imagem, guardarImagem,
+    pendentesParaEnviar, confirmarEnvio, aplicarDoServidor, marcarTodosPendentes, limparTudo,
+  };
+})();
