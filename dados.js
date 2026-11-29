@@ -183,6 +183,27 @@ const Dados = (() => {
     else if (ti + 1 < temps.length) marcarEpisodio(id, temps[ti + 1].n, 1);
   }
 
+  // ---- Jogos ----
+  // jogo → { id, tipo:'jogo', titulo, desenvolvedora, generos, plataformas, ano, nota, horas,
+  //          status:'jogar'|'jogando'|'zerado', inicio, fim }
+  const jogos = (status) => listar('jogo', (j) => !status || j.status === status).sort((a, b) => b.atualizadoEm - a.atualizadoEm);
+  function comStatusJogo(j, status) {
+    const n = { ...j, status };
+    if (status === 'jogando') { n.inicio = j.inicio || hoje(); n.fim = null; }
+    if (status === 'zerado') { n.inicio = j.inicio || hoje(); n.fim = j.fim || hoje(); }
+    if (status === 'jogar') { n.inicio = null; n.fim = null; }
+    return n;
+  }
+  const novoJogo = (dados) => salvar(comStatusJogo({ id: novoId(), tipo: 'jogo', titulo: '', desenvolvedora: '', generos: '', plataformas: '', ano: 0, nota: 0, horas: 0, inicio: null, fim: null, ...dados }, dados.status || 'jogar'));
+  const mudarStatusJogo = (id, status) => registros[id] && salvar(comStatusJogo(registros[id], status));
+  // Dias jogando: do dia em que começou até hoje (ou até o dia em que zerou)
+  function diasJogando(j) {
+    if (!j.inicio) return 0;
+    const ate = j.status === 'zerado' && j.fim ? j.fim : hoje();
+    const [a, b] = [j.inicio, ate].map((d) => Date.UTC(...d.split('-').map((n, k) => Number(n) - (k === 1 ? 1 : 0))));
+    return Math.max(1, Math.round((b - a) / 86400000) + 1);
+  }
+
   // ---- Sequência de dias (🔥) ----
   // Um dia conta se você marcou pelo menos 1 item daquele tipo nele.
   // Se hoje ainda não marcou nada, a sequência de ontem continua "viva"
@@ -282,6 +303,7 @@ const Dados = (() => {
     salvar, apagar, obter, itensDoStatus, novoItem,
     doDia, feitoHoje, progresso, adicionarDoDia, marcar, treinoFeito, marcarTreino, conteudoEstudado, marcarConteudo, progressoMaterias, sequencia,
     filmes, novoFilme, mudarStatusFilme,
+    jogos, novoJogo, mudarStatusJogo, diasJogando,
     series, novaSerie, mudarStatusSerie, marcarEpisodio, proximoEpisodio, temporadasDe, totalEpisodios, episodiosVistos, porcentagemSerie,
     livros, novoLivro, mudarStatusLivro, statusLivro, paginaAtual, porcentagem, diasLendo, notasDoLivro, novaNota, apagarLivro,
     imagem, guardarImagem,

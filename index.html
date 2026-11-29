@@ -62,6 +62,10 @@
       <span class="banner-texto"><span class="banner-titulo">Filmes</span><span id="progresso-filmes" class="banner-sub"></span></span>
     </button>
 
+    <button id="banner-jogos" class="banner banner-jogos">
+      <span class="banner-texto"><span class="banner-titulo">Jogos</span><span id="progresso-jogos" class="banner-sub"></span></span>
+    </button>
+
     <div class="secao-titulo"><h2 id="titulo-aba">Pendentes</h2></div>
     <ul id="lista-itens" class="lista"></ul>
     <p id="lista-vazia" class="vazio" hidden></p>
@@ -336,6 +340,76 @@
     </nav>
   </section>
 
+  <!-- TELA 2d: jogos — abas Quero jogar / Jogando / Zerados -->
+  <section id="tela-jogos" class="tela tela-com-abas" hidden>
+    <header class="topo">
+      <button id="btn-voltar-jogos" class="btn-icone" aria-label="Voltar">←</button>
+      <h1 id="titulo-jogos" class="titulo-menor">Jogos</h1>
+      <button id="btn-novo-jogo" class="btn-texto">+ Jogo</button>
+    </header>
+
+    <div id="jogos-lista">
+      <ul id="lista-jogos" class="lista-livros"></ul>
+      <p id="jogos-vazio" class="vazio" hidden></p>
+    </div>
+
+    <div id="jogo-detalhe" hidden>
+      <div id="cartao-jogo-detalhe"></div>
+      <div class="bloco-posicao">
+        <label class="pagina-campo">Horas jogadas <input id="jogo-horas" type="number" inputmode="numeric" min="0"></label>
+        <button id="btn-salvar-horas" class="btn-primario">Atualizar</button>
+        <button id="btn-mais-hora" class="btn-secundario">+1 hora</button>
+      </div>
+      <div class="bloco-posicao">
+        <label class="pagina-campo">Sua nota <input id="jogo-nota" type="text" inputmode="decimal" maxlength="3" placeholder="0 a 5"></label>
+        <button id="btn-salvar-nota-jogo" class="btn-secundario">Salvar nota</button>
+      </div>
+      <div class="segmentos" id="seg-status-jogo">
+        <button data-v="jogar">Quero jogar</button><button data-v="jogando">Jogando</button><button data-v="zerado">Zerado</button>
+      </div>
+      <div class="botoes">
+        <button id="btn-editar-jogo" class="btn-texto">Editar</button>
+        <button id="btn-apagar-jogo" class="btn-texto perigo">Apagar jogo</button>
+      </div>
+      <p id="aviso-jogo" class="aviso" aria-live="polite"></p>
+    </div>
+
+    <form id="form-jogo" class="bloco" hidden>
+      <h2 id="titulo-form-jogo">Novo jogo</h2>
+      <div class="linha-adicionar">
+        <input id="jogo-busca" class="campo" placeholder="Nome do jogo" autocomplete="off">
+        <button id="btn-buscar-jogo" class="btn-primario" type="button">Buscar</button>
+      </div>
+      <p class="suave pequeno">Busque e toque no jogo certo: o app preenche gênero, plataformas, desenvolvedora, ano e a capa sozinho.</p>
+      <p id="aviso-busca-jogo" class="aviso" aria-live="polite"></p>
+      <div id="resultados-jogo" class="resultados-filme"></div>
+      <div id="escolhido-jogo" class="escolhido-filme" hidden></div>
+      <label class="rotulo-campo">Nome do jogo<input id="jogo-titulo" class="campo" maxlength="200" required></label>
+      <label class="rotulo-campo">Desenvolvedora<input id="jogo-dev" class="campo" maxlength="200"></label>
+      <div class="dois-campos">
+        <label class="rotulo-campo">Gênero<input id="jogo-generos" class="campo" maxlength="200"></label>
+        <label class="rotulo-campo">Ano<input id="jogo-ano" class="campo" type="number" inputmode="numeric" min="0"></label>
+      </div>
+      <label class="rotulo-campo">Plataformas<input id="jogo-plataformas" class="campo" maxlength="300"></label>
+      <div class="dois-campos">
+        <label class="rotulo-campo">Sua nota (0 a 5)<input id="jogo-nota-form" class="campo" type="text" inputmode="decimal" maxlength="3" placeholder="ex.: 4,5"></label>
+        <label class="rotulo-campo" id="rotulo-status-jogo">Colocar em
+          <select id="jogo-status" class="campo"><option value="jogar">Quero jogar</option><option value="jogando">Jogando</option><option value="zerado">Zerados</option></select>
+        </label>
+      </div>
+      <div class="botoes">
+        <button class="btn-primario" type="submit">Salvar</button>
+        <button id="btn-cancelar-jogo" class="btn-texto" type="button">Cancelar</button>
+      </div>
+    </form>
+
+    <nav class="abas" id="abas-jogos" aria-label="Jogos">
+      <button class="aba aba-jogos" data-status="jogar"><span>Quero jogar</span><span class="conta-aba" id="conta-j-jogar"></span></button>
+      <button class="aba aba-jogos" data-status="jogando"><span>Jogando</span><span class="conta-aba" id="conta-j-jogando"></span></button>
+      <button class="aba aba-jogos" data-status="zerado"><span>Zerados</span><span class="conta-aba" id="conta-j-zerado"></span></button>
+    </nav>
+  </section>
+
   <!-- TELA 3: item (projeto / objetivo / ideia) -->
   <section id="tela-item" class="tela" hidden>
     <header class="topo">
@@ -375,6 +449,13 @@
         <button id="btn-sync-tudo" class="btn-secundario">Baixar tudo de novo</button>
       </div>
       <p id="aviso-sync" class="aviso" aria-live="polite"></p>
+    </div>
+
+    <div class="bloco">
+      <h2>Cópia na planilha (Google Drive)</h2>
+      <p id="info-planilha" class="suave">Toda segunda-feira de manhã o servidor manda uma cópia de tudo para a sua planilha no Drive.</p>
+      <button id="btn-planilha" class="btn-secundario">Enviar para a planilha agora</button>
+      <p id="aviso-planilha" class="aviso" aria-live="polite"></p>
     </div>
 
     <div class="bloco">
@@ -426,6 +507,15 @@
             <div class="botoes">
               <label class="btn-secundario">Escolher imagem<input type="file" accept="image/*" data-banner="filmes" hidden></label>
               <button class="btn-texto" data-remover="filmes">Remover</button>
+            </div>
+          </div>
+        </div>
+        <div class="troca-imagem">
+          <div id="previa-jogos" class="previa"></div>
+          <div><b>Jogos</b>
+            <div class="botoes">
+              <label class="btn-secundario">Escolher imagem<input type="file" accept="image/*" data-banner="jogos" hidden></label>
+              <button class="btn-texto" data-remover="jogos">Remover</button>
             </div>
           </div>
         </div>

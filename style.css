@@ -291,6 +291,10 @@ select.campo { appearance: auto; }
 .capa-mini { width: 46px; height: 69px; flex: none; border-radius: 4px; background: var(--bg) center/cover no-repeat; }
 .escolhido-filme { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; font-size: 14px; color: var(--acento); }
 
+/* --- Jogos --- */
+.banner-jogos { min-height: 84px; background-color: light-dark(#e9e4f2, #1f1a26); }
+.capa-mini-larga { width: 92px; height: 52px; }
+
 /* --- Séries --- */
 .seletor-tipo { margin: 0 0 12px; }
 .seletor-tipo button { flex: 1; }

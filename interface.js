@@ -6,7 +6,7 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
-  const telas = { entrada: $('tela-entrada'), inicio: $('tela-inicio'), dia: $('tela-dia'), leitura: $('tela-leitura'), filmes: $('tela-filmes'), item: $('tela-item'), config: $('tela-config') };
+  const telas = { entrada: $('tela-entrada'), inicio: $('tela-inicio'), dia: $('tela-dia'), leitura: $('tela-leitura'), filmes: $('tela-filmes'), jogos: $('tela-jogos'), item: $('tela-item'), config: $('tela-config') };
   const NOMES_STATUS = { pendente: 'Pendentes', desenvolvimento: 'Em desenvolvimento', concluido: 'Concluídos' };
   const NOMES_CATEGORIA = { projeto: 'Projeto', objetivo: 'Objetivo', ideia: 'Ideia' };
   const DIA = {
@@ -97,6 +97,7 @@
     pintarBanner($('banner-estudo'), 'estudo');
     pintarBanner($('banner-leitura'), 'leitura');
     pintarBanner($('banner-filmes'), 'filmes');
+    pintarBanner($('banner-jogos'), 'jogos');
     $('progresso-treino').textContent = textoProgresso('treino');
     $('progresso-estudo').textContent = textoProgresso('estudo');
     const livro = Dados.livros('lendo')[0];
@@ -109,6 +110,10 @@
     if (nA || nV) partes.push(`${nA} filme(s) na lista · ${nV} visto(s)`);
     if (sA) partes.push(`${sA.titulo}: T${sA.temporada}E${sA.episodio}`);
     $('progresso-filmes').textContent = partes.length ? partes.join(' — ') : 'Toque para adicionar filmes e séries';
+    const jJ = Dados.jogos('jogando')[0];
+    const nZ = Dados.jogos('zerado').length;
+    $('progresso-jogos').textContent = jJ ? `Jogando ${jJ.titulo}${jJ.horas ? ` · ${jJ.horas} h` : ''}${nZ ? ` — ${nZ} zerado(s)` : ''}`
+      : (Dados.jogos().length ? `${Dados.jogos('jogar').length} na lista · ${nZ} zerado(s)` : 'Toque para adicionar jogos');
 
     for (const s of Object.keys(NOMES_STATUS)) {
       const n = Dados.itensDoStatus(s).length;
@@ -607,6 +612,237 @@
       } catch (err) { aviso($('aviso-filme'), err.message, true); }
       posterEscolhido = '';
     }
+  });
+
+  // ---------- Jogos ----------
+  $('banner-jogos').addEventListener('click', () => { abaJogos = Dados.jogos('jogando').length ? 'jogando' : 'jogar'; modoJogos = 'lista'; desenharJogos(); abrir('jogos'); });
+  let abaJogos = 'jogando';
+  let modoJogos = 'lista';
+  let jogoAberto = null;
+  let editandoJogo = null;
+  let capaJogo = '';
+  const NOMES_ST_JOGO = { jogar: 'Quero jogar', jogando: 'Jogando', zerado: 'Zerado' };
+
+  function cartaoJogo(j) {
+    const c = document.createElement('div');
+    c.className = 'cartao-livro';
+    const capa = document.createElement('div');
+    capa.className = 'capa-livro';
+    const url = Dados.imagem(`capa-${j.id}`);
+    if (url) capa.style.backgroundImage = `url("${url}")`; else capa.textContent = j.titulo.slice(0, 1).toUpperCase();
+    const meio = document.createElement('div');
+    meio.className = 'meio-livro';
+    const nome = document.createElement('h3'); nome.textContent = j.titulo + (j.ano ? ` (${j.ano})` : '');
+    meio.append(nome);
+    if (j.desenvolvedora) meio.append(linhaInfo('Desenvolvedora', j.desenvolvedora));
+    if (j.plataformas) meio.append(linhaInfo('Plataformas', j.plataformas.split(',').slice(0, 3).join(',')));
+    meio.append(linhaInfo('Horas jogadas', j.horas ? `${j.horas} h` : '—'));
+    if (j.generos) {
+      const g = document.createElement('div'); g.className = 'generos';
+      for (const n of j.generos.split(',').map((y) => y.trim()).filter(Boolean).slice(0, 3)) { const t = document.createElement('span'); t.className = 'genero'; t.textContent = n; g.append(t); }
+      meio.append(g);
+    }
+    const lado = document.createElement('div');
+    lado.className = 'lado-livro';
+    const nota = document.createElement('span');
+    nota.className = 'nota-filme nota-pequena';
+    nota.textContent = j.nota ? `★ ${String(j.nota).replace('.', ',')}` : '★ —';
+    const dias = document.createElement('span');
+    dias.className = 'dias-livro';
+    const n = Dados.diasJogando(j);
+    dias.textContent = j.status === 'jogar' ? 'na lista' : j.status === 'zerado' ? `zerado em ${n} dia${n === 1 ? '' : 's'}` : `${n} dia${n === 1 ? '' : 's'}`;
+    lado.append(nota, dias);
+    c.append(capa, meio, lado);
+    return c;
+  }
+
+  function desenharJogos() {
+    $('jogos-lista').hidden = modoJogos !== 'lista';
+    $('jogo-detalhe').hidden = modoJogos !== 'detalhe';
+    $('form-jogo').hidden = modoJogos !== 'form';
+    $('abas-jogos').hidden = modoJogos !== 'lista';
+    $('btn-novo-jogo').hidden = modoJogos !== 'lista';
+    for (const st of ['jogar', 'jogando', 'zerado']) $(`conta-j-${st}`).textContent = Dados.jogos(st).length || '';
+    document.querySelectorAll('.aba-jogos').forEach((a) => a.classList.toggle('ativa', a.dataset.status === abaJogos));
+    if (modoJogos === 'lista') {
+      $('titulo-jogos').textContent = 'Jogos';
+      const ul = $('lista-jogos');
+      ul.innerHTML = '';
+      const lista = Dados.jogos(abaJogos);
+      for (const j of lista) {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.className = 'botao-cartao';
+        b.append(cartaoJogo(j));
+        b.addEventListener('click', () => { jogoAberto = j.id; modoJogos = 'detalhe'; aviso($('aviso-jogo'), ''); desenharJogos(); scrollTo(0, 0); });
+        li.append(b);
+        ul.append(li);
+      }
+      $('jogos-vazio').hidden = lista.length > 0;
+      $('jogos-vazio').textContent = { jogar: 'Nenhum jogo na lista. Toque em + Jogo.', jogando: 'Nenhum jogo em andamento. Toque em + Jogo.', zerado: 'Nenhum jogo zerado ainda.' }[abaJogos];
+    } else if (modoJogos === 'detalhe') {
+      const j = Dados.obter(jogoAberto);
+      if (!j) { modoJogos = 'lista'; desenharJogos(); return; }
+      $('titulo-jogos').textContent = NOMES_ST_JOGO[j.status];
+      const box = $('cartao-jogo-detalhe'); box.innerHTML = ''; box.append(cartaoJogo(j));
+      if (document.activeElement !== $('jogo-horas')) $('jogo-horas').value = j.horas || 0;
+      if (document.activeElement !== $('jogo-nota')) $('jogo-nota').value = j.nota ? String(j.nota).replace('.', ',') : '';
+      marcarSegmento('seg-status-jogo', j.status);
+    }
+  }
+  $('btn-voltar-jogos').addEventListener('click', () => {
+    if (modoJogos !== 'lista') { modoJogos = 'lista'; editandoJogo = null; desenharJogos(); } else voltar();
+  });
+  document.querySelectorAll('.aba-jogos').forEach((a) => a.addEventListener('click', () => { abaJogos = a.dataset.status; desenharJogos(); }));
+  function salvarHoras(h) {
+    const j = Dados.obter(jogoAberto); if (!j) return;
+    let n = { ...j, horas: Math.max(0, Math.floor(Number(h) || 0)) };
+    Dados.salvar(n);
+    if (j.status === 'jogar' && n.horas > 0) { Dados.mudarStatusJogo(j.id, 'jogando'); abaJogos = 'jogando'; }
+    aviso($('aviso-jogo'), `${Dados.obter(j.id).horas} h jogadas.`);
+    $('jogo-horas').blur();
+    desenharJogos();
+  }
+  $('btn-salvar-horas').addEventListener('click', () => salvarHoras($('jogo-horas').value));
+  $('jogo-horas').addEventListener('keydown', (e) => { if (e.key === 'Enter') salvarHoras($('jogo-horas').value); });
+  $('btn-mais-hora').addEventListener('click', () => { const j = Dados.obter(jogoAberto); if (j) salvarHoras((j.horas || 0) + 1); });
+  $('btn-salvar-nota-jogo').addEventListener('click', () => {
+    const j = Dados.obter(jogoAberto); if (!j) return;
+    Dados.salvar({ ...j, nota: lerNota($('jogo-nota').value) });
+    aviso($('aviso-jogo'), 'Nota salva.');
+    desenharJogos();
+  });
+  $('seg-status-jogo').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || !jogoAberto) return;
+    Dados.mudarStatusJogo(jogoAberto, b.dataset.v);
+    abaJogos = b.dataset.v;
+    desenharJogos();
+  });
+  let confirmandoJogo = false;
+  $('btn-apagar-jogo').addEventListener('click', () => {
+    if (!jogoAberto) return;
+    if (!confirmandoJogo) { confirmandoJogo = true; $('btn-apagar-jogo').textContent = 'Toque de novo para apagar'; setTimeout(() => { confirmandoJogo = false; $('btn-apagar-jogo').textContent = 'Apagar jogo'; }, 4000); return; }
+    confirmandoJogo = false; $('btn-apagar-jogo').textContent = 'Apagar jogo';
+    Dados.apagar(jogoAberto); jogoAberto = null; modoJogos = 'lista'; desenharJogos();
+  });
+
+  function abrirFormJogo(j) {
+    editandoJogo = j ? j.id : null;
+    capaJogo = '';
+    $('titulo-form-jogo').textContent = j ? 'Editar jogo' : 'Novo jogo';
+    $('jogo-busca').value = j ? j.titulo : '';
+    $('jogo-titulo').value = j ? j.titulo : '';
+    $('jogo-dev').value = j ? j.desenvolvedora : '';
+    $('jogo-generos').value = j ? j.generos : '';
+    $('jogo-ano').value = j && j.ano ? j.ano : '';
+    $('jogo-plataformas').value = j ? j.plataformas : '';
+    $('jogo-nota-form').value = j && j.nota ? String(j.nota).replace('.', ',') : '';
+    $('jogo-status').value = j ? j.status : abaJogos;
+    $('rotulo-status-jogo').hidden = Boolean(j);
+    $('resultados-jogo').innerHTML = '';
+    $('escolhido-jogo').hidden = true;
+    aviso($('aviso-busca-jogo'), '');
+    modoJogos = 'form';
+    desenharJogos();
+    scrollTo(0, 0);
+    $('jogo-busca').focus();
+  }
+  $('btn-novo-jogo').addEventListener('click', () => abrirFormJogo(null));
+  $('btn-editar-jogo').addEventListener('click', () => abrirFormJogo(Dados.obter(jogoAberto)));
+  $('btn-cancelar-jogo').addEventListener('click', () => { modoJogos = editandoJogo ? 'detalhe' : 'lista'; editandoJogo = null; desenharJogos(); });
+
+  async function buscarJogo() {
+    const q = $('jogo-busca').value.trim();
+    if (!q) return;
+    const caixa = $('resultados-jogo');
+    caixa.innerHTML = '';
+    aviso($('aviso-busca-jogo'), 'Procurando…');
+    try {
+      const r = await Conta.pedir(`/jogos/buscar?q=${encodeURIComponent(q)}`);
+      if (!r.jogos.length) { aviso($('aviso-busca-jogo'), 'Não achei. Tente o nome em inglês ou mais curto.', true); return; }
+      aviso($('aviso-busca-jogo'), 'Toque no jogo certo.');
+      for (const g of r.jogos) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'resultado-filme';
+        const img = document.createElement('div');
+        img.className = 'capa-mini capa-mini-larga';
+        if (g.capa) img.style.backgroundImage = `url("${g.capa.replace('/media/', '/media/crop/600/400/')}")`;
+        const txt = document.createElement('div');
+        const t = document.createElement('b'); t.textContent = `${g.titulo}${g.ano ? ` (${g.ano})` : ''}`;
+        const d = document.createElement('span'); d.className = 'suave pequeno';
+        d.textContent = [g.desenvolvedora, g.generos, g.plataformas.split(',').slice(0, 3).join(',')].filter(Boolean).join(' · ');
+        txt.append(t, d);
+        b.append(img, txt);
+        b.addEventListener('click', () => {
+          $('jogo-titulo').value = g.titulo;
+          $('jogo-dev').value = g.desenvolvedora;
+          $('jogo-generos').value = g.generos;
+          $('jogo-ano').value = g.ano || '';
+          $('jogo-plataformas').value = g.plataformas;
+          capaJogo = g.capa;
+          caixa.innerHTML = '';
+          const esc = $('escolhido-jogo');
+          esc.hidden = false;
+          esc.innerHTML = '';
+          esc.append(img.cloneNode(), Object.assign(document.createElement('span'), { textContent: 'Escolhido. Confira e toque em Salvar.' }));
+          aviso($('aviso-busca-jogo'), '');
+        });
+        caixa.append(b);
+      }
+    } catch (e) { aviso($('aviso-busca-jogo'), e.message, true); }
+  }
+  $('btn-buscar-jogo').addEventListener('click', buscarJogo);
+  $('jogo-busca').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); buscarJogo(); } });
+
+  $('form-jogo').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const dados = {
+      titulo: $('jogo-titulo').value.trim() || $('jogo-busca').value.trim(),
+      desenvolvedora: $('jogo-dev').value.trim(),
+      generos: $('jogo-generos').value.trim(),
+      ano: Math.max(0, Math.floor(Number($('jogo-ano').value) || 0)),
+      plataformas: $('jogo-plataformas').value.trim(),
+      nota: lerNota($('jogo-nota-form').value),
+    };
+    if (!dados.titulo) return;
+    const atual = editandoJogo && Dados.obter(editandoJogo);
+    if (atual) jogoAberto = Dados.salvar({ ...atual, ...dados }).id;
+    else { const st = $('jogo-status').value; jogoAberto = Dados.novoJogo({ ...dados, status: st }).id; abaJogos = st; }
+    editandoJogo = null;
+    modoJogos = 'detalhe';
+    desenharJogos();
+    if (capaJogo) {
+      const id = `capa-${jogoAberto}`;
+      aviso($('aviso-jogo'), 'Puxando a capa…');
+      try {
+        const r = await Conta.pedir('/jogos/capa', { metodo: 'POST', dados: { id, capa: capaJogo } });
+        Dados.guardarImagem(id, r.url);
+        aviso($('aviso-jogo'), 'Capa colocada.');
+        desenharJogos();
+      } catch (err) { aviso($('aviso-jogo'), err.message, true); }
+      capaJogo = '';
+    }
+  });
+
+  // ---------- Planilha no Drive ----------
+  async function atualizarInfoPlanilha() {
+    try {
+      const r = await Conta.pedir('/backup');
+      const quando = r.ultimo ? new Date(r.ultimo).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'nunca';
+      $('info-planilha').textContent = r.ligada
+        ? `Toda segunda-feira de manhã o servidor manda uma cópia de tudo para a sua planilha no Drive. Última cópia: ${quando}.`
+        : 'A planilha ainda não foi ligada ao servidor.';
+    } catch { /* sem internet: deixa o texto como está */ }
+  }
+  $('btn-planilha').addEventListener('click', async () => {
+    aviso($('aviso-planilha'), 'Enviando… (primeiro sincronizo, para a planilha receber o que está só neste aparelho)');
+    await Sincronizacao.agora();
+    try {
+      const r = await Conta.pedir('/backup', { metodo: 'POST', dados: {} });
+      aviso($('aviso-planilha'), r.ok ? `Pronto: ${r.linhas} registro(s) na planilha.` : r.erro, !r.ok);
+    } catch (e) { aviso($('aviso-planilha'), e.message, true); }
+    atualizarInfoPlanilha();
   });
 
   // ---------- Séries (mesma tela dos filmes, com seletor Filmes | Séries) ----------
@@ -1264,10 +1500,11 @@
     aviso($('aviso-exercicios'), '');
     desenharPrevias();
     atualizarInfoSync();
+    atualizarInfoPlanilha();
     abrir('config');
   }
   function desenharPrevias() {
-    for (const id of ['treino', 'estudo', 'leitura', 'filmes']) {
+    for (const id of ['treino', 'estudo', 'leitura', 'filmes', 'jogos']) {
       const url = Dados.imagem(id);
       const el = $(`previa-${id}`);
       el.style.backgroundImage = url ? `url("${url}")` : '';
@@ -1434,6 +1671,7 @@
     else if (!telas.dia.hidden) desenharDia();
     else if (!telas.leitura.hidden && modoLeitura !== 'form') desenharLeitura();
     else if (!telas.filmes.hidden && modoFilmes !== 'form' && modoSeries !== 'form') desenharMidia();
+    else if (!telas.jogos.hidden && modoJogos !== 'form') desenharJogos();
     else if (!telas.config.hidden) desenharPrevias();
   });
 
