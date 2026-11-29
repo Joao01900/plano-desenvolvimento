@@ -9,7 +9,8 @@
 
 const ORIGENS = ['https://joao01900.github.io'];
 const TIPOS = ['item', 'treino', 'estudo'];
-const IMAGENS = ['treino', 'estudo'];
+const IMAGENS = ['treino', 'estudo'];            // banners
+const IMAGEM_EXERCICIO = /^ex-EX\d{2}$/;           // imagens dos exercícios (ex-EX13)
 const LIMITE_LOTE = 300;               // registros por sincronização
 const LIMITE_IMAGEM = 1_500_000;       // ~1,5 MB por imagem (já reduzida no app)
 
@@ -128,7 +129,7 @@ async function atender(request, env, responder) {
   // Troca a imagem de um banner (o app só mostra essa opção no PC)
   if (metodo === 'POST' && pathname === '/imagem') {
     const id = String(dados.id);
-    if (!IMAGENS.includes(id)) return responder({ erro: 'Banner inválido.' }, 400);
+    if (!IMAGENS.includes(id) && !IMAGEM_EXERCICIO.test(id)) return responder({ erro: 'Banner inválido.' }, 400);
     const agora = Date.now();
     if (!dados.url) {
       // Remover: guarda vazio para os outros aparelhos saberem que saiu
