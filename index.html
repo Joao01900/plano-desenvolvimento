@@ -112,43 +112,37 @@
     </form>
   </section>
 
-  <!-- TELA 2b: leitura (livro, página atual e anotações) -->
-  <section id="tela-leitura" class="tela" hidden>
+  <!-- TELA 2b: leitura — abas Em leitura / A iniciar / Terminados -->
+  <section id="tela-leitura" class="tela tela-com-abas" hidden>
     <header class="topo">
-      <button class="btn-icone btn-voltar" aria-label="Voltar">←</button>
-      <h1 class="titulo-menor">Leitura</h1>
+      <button id="btn-voltar-leitura" class="btn-icone" aria-label="Voltar">←</button>
+      <h1 id="titulo-leitura" class="titulo-menor">Leitura</h1>
       <button id="btn-novo-livro" class="btn-texto">+ Livro</button>
     </header>
 
-    <form id="form-livro" class="bloco" hidden>
-      <h2 id="titulo-form-livro">Novo livro</h2>
-      <input id="livro-titulo" class="campo" placeholder="Nome do livro" maxlength="200" required>
-      <input id="livro-autor" class="campo" placeholder="Autor (opcional)" maxlength="200">
-      <input id="livro-total" class="campo" type="number" inputmode="numeric" min="0" placeholder="Total de páginas (opcional)">
-      <div class="botoes">
-        <button class="btn-primario" type="submit">Salvar</button>
-        <button id="btn-cancelar-livro" class="btn-texto" type="button">Cancelar</button>
-      </div>
-    </form>
+    <!-- Lista de cartões da aba -->
+    <div id="leitura-lista">
+      <ul id="lista-livros" class="lista-livros"></ul>
+      <p id="livros-vazio" class="vazio" hidden></p>
+    </div>
 
-    <div id="sem-livro" class="vazio" hidden>Nenhum livro ainda. Toque em <b>+ Livro</b> para colocar o que você está lendo.</div>
-
-    <div id="painel-livro" hidden>
-      <div id="chips-livros" class="chips"></div>
-      <h2 id="livro-nome" class="nome-livro"></h2>
-      <p id="livro-info" class="suave pequeno"></p>
-      <div class="pagina-linha">
-        <button id="btn-pag-menos" class="btn-pag" aria-label="Voltar uma página">−</button>
-        <label class="pagina-campo">Página <input id="livro-pagina" type="number" inputmode="numeric" min="0"></label>
-        <button id="btn-pag-mais" class="btn-pag" aria-label="Avançar uma página">+</button>
-        <span id="livro-de" class="suave pequeno"></span>
+    <!-- Um livro aberto: atualizar posição, status, capa e anotações -->
+    <div id="leitura-detalhe" hidden>
+      <div id="cartao-detalhe"></div>
+      <div class="bloco-posicao">
+        <label class="pagina-campo">Posição atual <input id="livro-posicao" type="number" inputmode="numeric" min="0"></label>
+        <button id="btn-salvar-posicao" class="btn-primario">Atualizar</button>
       </div>
-      <span class="barra"><span id="barra-livro" class="barra-cheia"></span></span>
+      <p id="aviso-posicao" class="aviso" aria-live="polite"></p>
+      <div class="segmentos" id="seg-status-livro">
+        <button data-v="iniciar">A iniciar</button><button data-v="lendo">Em leitura</button><button data-v="terminado">Terminado</button>
+      </div>
       <div class="botoes">
-        <button id="btn-livro-lido" class="btn-secundario"></button>
+        <label id="btn-capa" class="btn-secundario" hidden>Trocar capa<input id="entrada-capa" type="file" accept="image/*" hidden></label>
         <button id="btn-editar-livro" class="btn-texto">Editar</button>
         <button id="btn-apagar-livro" class="btn-texto perigo">Apagar livro</button>
       </div>
+      <p id="aviso-capa" class="aviso" aria-live="polite"></p>
 
       <h3 class="titulo-notas">Anotações do livro</h3>
       <form id="form-nota" class="form-nota">
@@ -161,6 +155,35 @@
       <ul id="lista-notas" class="lista"></ul>
       <p id="notas-vazio" class="vazio" hidden>Nenhuma anotação ainda.</p>
     </div>
+
+    <!-- Adicionar / editar livro -->
+    <form id="form-livro" class="bloco" hidden>
+      <h2 id="titulo-form-livro">Novo livro</h2>
+      <label class="rotulo-campo">Nome do livro<input id="livro-titulo" class="campo" maxlength="200" required></label>
+      <label class="rotulo-campo">Autor (opcional)<input id="livro-autor" class="campo" maxlength="200"></label>
+      <div class="dois-campos">
+        <label class="rotulo-campo">Total de páginas<input id="livro-paginas" class="campo" type="number" inputmode="numeric" min="1" required></label>
+        <label class="rotulo-campo">Total de posições<input id="livro-posicoes" class="campo" type="number" inputmode="numeric" min="1" required></label>
+      </div>
+      <div class="dois-campos">
+        <label class="rotulo-campo">Posição atual<input id="livro-posicao-inicial" class="campo" type="number" inputmode="numeric" min="0" value="0"></label>
+        <label class="rotulo-campo">Avaliação (0 a 5)<input id="livro-avaliacao" class="campo" type="text" inputmode="decimal" maxlength="3" placeholder="ex.: 4,7"></label>
+      </div>
+      <label class="rotulo-campo" id="rotulo-status-novo">Colocar em
+        <select id="livro-status" class="campo"><option value="lendo">Em leitura</option><option value="iniciar">A iniciar</option><option value="terminado">Terminados</option></select>
+      </label>
+      <p class="suave pequeno">A página atual é calculada sozinha: posição atual ÷ total de posições × total de páginas. A capa você coloca pelo PC depois de salvar.</p>
+      <div class="botoes">
+        <button class="btn-primario" type="submit">Salvar</button>
+        <button id="btn-cancelar-livro" class="btn-texto" type="button">Cancelar</button>
+      </div>
+    </form>
+
+    <nav class="abas" aria-label="Leitura">
+      <button class="aba aba-leitura" data-status="lendo"><span>Em leitura</span><span class="conta-aba" id="conta-lendo"></span></button>
+      <button class="aba aba-leitura" data-status="iniciar"><span>A iniciar</span><span class="conta-aba" id="conta-iniciar"></span></button>
+      <button class="aba aba-leitura" data-status="terminado"><span>Terminados</span><span class="conta-aba" id="conta-terminado"></span></button>
+    </nav>
   </section>
 
   <!-- TELA 3: item (projeto / objetivo / ideia) -->

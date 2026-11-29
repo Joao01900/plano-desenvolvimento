@@ -83,10 +83,37 @@ const Dados = (() => {
   }
 
   // ---- Leitura: livros e anotações ----
-  // livro → { id, tipo:'livro', titulo, autor, pagina, total, lido }
+  // livro → { id, tipo:'livro', titulo, autor, avaliacao, status:'iniciar'|'lendo'|'terminado',
+  //           totalPaginas, totalPosicoes, posicao, inicio:'2026-11-29', fim }
   // nota  → { id, tipo:'nota', livroId, texto, pagina }
-  const livros = () => listar('livro').sort((a, b) => (a.lido - b.lido) || (b.atualizadoEm - a.atualizadoEm));
-  const novoLivro = (dados) => salvar({ id: novoId(), tipo: 'livro', titulo: '', autor: '', pagina: 0, total: 0, lido: false, ...dados });
+  // Página atual = posição atual ÷ total de posições × total de páginas
+  const statusLivro = (l) => l.status || (l.lido ? 'terminado' : 'lendo'); // livros da versão anterior
+  function paginaAtual(l) {
+    if (!l.totalPosicoes || !l.totalPaginas) return 0;
+    return Math.min(l.totalPaginas, Math.round((l.posicao / l.totalPosicoes) * l.totalPaginas));
+  }
+  function porcentagem(l) {
+    if (statusLivro(l) === 'terminado') return 100;
+    return l.totalPosicoes ? Math.min(100, Math.round((l.posicao / l.totalPosicoes) * 100)) : 0;
+  }
+  // Dias em leitura: do dia em que começou até hoje (ou até o dia em que terminou), contando os dois
+  function diasLendo(l) {
+    if (!l.inicio) return 0;
+    const ate = l.fim && statusLivro(l) === 'terminado' ? l.fim : hoje();
+    const [a, b] = [l.inicio, ate].map((d) => Date.UTC(...d.split('-').map((n, k) => Number(n) - (k === 1 ? 1 : 0))));
+    return Math.max(1, Math.round((b - a) / 86400000) + 1);
+  }
+  const livros = (status) => listar('livro', (l) => !status || statusLivro(l) === status).sort((a, b) => b.atualizadoEm - a.atualizadoEm);
+  // Mudar de status grava as datas: começou a ler = início; terminou = fim
+  function comStatus(l, status) {
+    const n = { ...l, status };
+    if (status === 'lendo') { n.inicio = l.inicio || hoje(); n.fim = null; }
+    if (status === 'terminado') { n.inicio = l.inicio || hoje(); n.fim = hoje(); n.posicao = l.totalPosicoes || l.posicao; }
+    if (status === 'iniciar') { n.inicio = null; n.fim = null; }
+    return n;
+  }
+  const novoLivro = (dados) => salvar(comStatus({ id: novoId(), tipo: 'livro', titulo: '', autor: '', avaliacao: 0, totalPaginas: 0, totalPosicoes: 0, posicao: 0, inicio: null, fim: null, ...dados }, dados.status || 'lendo'));
+  const mudarStatusLivro = (id, status) => registros[id] && salvar(comStatus(registros[id], status));
   const notasDoLivro = (livroId) => listar('nota', (n) => n.livroId === livroId).sort((a, b) => b.criadoEm - a.criadoEm);
   const novaNota = (livroId, texto, pagina) => salvar({ id: novoId(), tipo: 'nota', livroId, texto, pagina });
   function apagarLivro(id) {
@@ -192,7 +219,7 @@ const Dados = (() => {
     meta, salvarMeta, hoje, quandoMudar,
     salvar, apagar, obter, itensDoStatus, novoItem,
     doDia, feitoHoje, progresso, adicionarDoDia, marcar, treinoFeito, marcarTreino, conteudoEstudado, marcarConteudo, progressoMaterias, sequencia,
-    livros, novoLivro, notasDoLivro, novaNota, apagarLivro,
+    livros, novoLivro, mudarStatusLivro, statusLivro, paginaAtual, porcentagem, diasLendo, notasDoLivro, novaNota, apagarLivro,
     imagem, guardarImagem,
     pendentesParaEnviar, confirmarEnvio, aplicarDoServidor, marcarTodosPendentes, limparTudo,
   };

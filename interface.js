@@ -85,16 +85,16 @@
     pintarBanner($('banner-estudo'), 'estudo');
     $('progresso-treino').textContent = textoProgresso('treino');
     $('progresso-estudo').textContent = textoProgresso('estudo');
-    const livro = Dados.livros().find((l) => !l.lido);
+    const livro = Dados.livros('lendo')[0];
     $('progresso-leitura').textContent = livro
-      ? `${livro.titulo} — pág. ${livro.pagina}${livro.total ? ` de ${livro.total}` : ''}`
+      ? `${livro.titulo} — pág. ${Dados.paginaAtual(livro)} de ${livro.totalPaginas} (${Dados.porcentagem(livro)}%) · ${Dados.diasLendo(livro)} dia(s)`
       : 'Toque para colocar o livro que você está lendo';
 
     for (const s of Object.keys(NOMES_STATUS)) {
       const n = Dados.itensDoStatus(s).length;
       $(`conta-${s}`).textContent = n || '';
     }
-    document.querySelectorAll('.aba').forEach((a) => a.classList.toggle('ativa', a.dataset.status === abaAtual));
+    document.querySelectorAll('#tela-inicio .aba').forEach((a) => a.classList.toggle('ativa', a.dataset.status === abaAtual));
     $('titulo-aba').textContent = NOMES_STATUS[abaAtual];
 
     const itens = Dados.itensDoStatus(abaAtual);
@@ -128,50 +128,128 @@
     }[abaAtual];
   }
 
-  document.querySelectorAll('.aba').forEach((a) => a.addEventListener('click', () => { abaAtual = a.dataset.status; desenharInicio(); }));
+  document.querySelectorAll('#tela-inicio .aba').forEach((a) => a.addEventListener('click', () => { abaAtual = a.dataset.status; desenharInicio(); }));
   $('banner-treino').addEventListener('click', () => abrirDia('treino'));
   $('banner-estudo').addEventListener('click', () => abrirDia('estudo'));
   $('btn-config').addEventListener('click', abrirConfig);
-  $('banner-leitura').addEventListener('click', () => { livroAberto = null; desenharLeitura(); abrir('leitura'); });
+  $('banner-leitura').addEventListener('click', () => { abaLeitura = 'lendo'; modoLeitura = 'lista'; desenharLeitura(); abrir('leitura'); });
 
-  // ---------- Leitura: livro, página atual e anotações ----------
-  let livroAberto = null;   // id do livro na tela (null = o que você está lendo)
-  let editandoLivro = null; // id do livro sendo editado no formulário
-  let timerPagina = null;
-  const livroNaTela = () => Dados.obter(livroAberto) || Dados.livros()[0] || null;
+  // ---------- Leitura: abas, cartões, livro aberto, anotações ----------
+  let abaLeitura = 'lendo';     // lendo | iniciar | terminado
+  let modoLeitura = 'lista';    // lista | detalhe | form
+  let livroAberto = null;
+  let editandoLivro = null;
+  const NOMES_ABA_LEITURA = { lendo: 'Em leitura', iniciar: 'A iniciar', terminado: 'Terminados' };
+
+  // Círculo de progresso (SVG) com a % no meio
+  function anel(pct) {
+    const r = 26, c = 2 * Math.PI * r;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 64 64'); svg.setAttribute('class', 'anel');
+    const fundo = document.createElementNS(ns, 'circle');
+    fundo.setAttribute('cx', 32); fundo.setAttribute('cy', 32); fundo.setAttribute('r', r); fundo.setAttribute('class', 'anel-fundo');
+    const arco = document.createElementNS(ns, 'circle');
+    arco.setAttribute('cx', 32); arco.setAttribute('cy', 32); arco.setAttribute('r', r); arco.setAttribute('class', 'anel-arco');
+    arco.setAttribute('stroke-dasharray', `${(c * pct) / 100} ${c}`);
+    const t = document.createElementNS(ns, 'text');
+    t.setAttribute('x', 32); t.setAttribute('y', 36); t.setAttribute('class', 'anel-texto');
+    t.textContent = `${pct}%`;
+    svg.append(fundo, arco, t);
+    return svg;
+  }
+
+  function linhaInfo(rotulo, valor) {
+    const d = document.createElement('div');
+    d.className = 'info-livro';
+    const a = document.createElement('span'); a.textContent = rotulo;
+    const b = document.createElement('b'); b.textContent = valor;
+    d.append(a, b);
+    return d;
+  }
+
+  // O cartão do livro: capa | nome, avaliação, números | dias em leitura + círculo
+  function cartaoLivro(l) {
+    const c = document.createElement('div');
+    c.className = 'cartao-livro';
+    const capa = document.createElement('div');
+    capa.className = 'capa-livro';
+    const url = Dados.imagem(`capa-${l.id}`);
+    if (url) capa.style.backgroundImage = `url("${url}")`;
+    else capa.textContent = l.titulo.slice(0, 1).toUpperCase();
+    const meio = document.createElement('div');
+    meio.className = 'meio-livro';
+    const nome = document.createElement('h3'); nome.textContent = l.titulo;
+    meio.append(nome);
+    if (l.autor) { const a = document.createElement('span'); a.className = 'suave pequeno'; a.textContent = l.autor; meio.append(a); }
+    if (l.avaliacao) { const av = document.createElement('span'); av.className = 'avaliacao'; av.textContent = `${String(l.avaliacao).replace('.', ',')}/5`; meio.append(av); }
+    meio.append(
+      linhaInfo('Total de páginas', l.totalPaginas || '—'),
+      linhaInfo('Total de posições', l.totalPosicoes || '—'),
+      linhaInfo('Posição atual', l.posicao),
+      linhaInfo('Página atual', Dados.paginaAtual(l)),
+    );
+    const lado = document.createElement('div');
+    lado.className = 'lado-livro';
+    const dias = document.createElement('span');
+    dias.className = 'dias-livro';
+    const st = Dados.statusLivro(l);
+    const n = Dados.diasLendo(l);
+    dias.textContent = st === 'iniciar' ? 'não iniciado' : `${n} ${n === 1 ? 'dia' : 'dias'}`;
+    dias.title = st === 'terminado' ? 'Dias que levou para ler' : 'Dias em leitura';
+    lado.append(dias, anel(Dados.porcentagem(l)));
+    c.append(capa, meio, lado);
+    return c;
+  }
+
+  function mostrarModoLeitura() {
+    $('leitura-lista').hidden = modoLeitura !== 'lista';
+    $('leitura-detalhe').hidden = modoLeitura !== 'detalhe';
+    $('form-livro').hidden = modoLeitura !== 'form';
+    $('btn-novo-livro').hidden = modoLeitura !== 'lista';
+    telas.leitura.querySelector('.abas').hidden = modoLeitura !== 'lista';
+  }
 
   function desenharLeitura() {
-    const lista = Dados.livros();
-    const livro = livroNaTela();
-    $('sem-livro').hidden = lista.length > 0 || !$('form-livro').hidden;
-    $('painel-livro').hidden = !livro;
-    if (!livro) return;
-    livroAberto = livro.id;
-
-    // Chips para trocar de livro (só aparecem se houver mais de um)
-    const chips = $('chips-livros');
-    chips.innerHTML = '';
-    chips.hidden = lista.length < 2;
-    for (const l of lista) {
-      const c = document.createElement('button');
-      c.className = `chip${l.id === livro.id ? ' ativo' : ''}${l.lido ? ' lido' : ''}`;
-      c.textContent = (l.lido ? '✓ ' : '') + l.titulo;
-      c.addEventListener('click', () => { livroAberto = l.id; desenharLeitura(); });
-      chips.append(c);
+    mostrarModoLeitura();
+    for (const st of ['lendo', 'iniciar', 'terminado']) $(`conta-${st}`).textContent = Dados.livros(st).length || '';
+    document.querySelectorAll('.aba-leitura').forEach((a) => a.classList.toggle('ativa', a.dataset.status === abaLeitura));
+    if (modoLeitura === 'lista') {
+      $('titulo-leitura').textContent = 'Leitura';
+      const ul = $('lista-livros');
+      ul.innerHTML = '';
+      const lista = Dados.livros(abaLeitura);
+      for (const l of lista) {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.className = 'botao-cartao';
+        b.append(cartaoLivro(l));
+        b.addEventListener('click', () => { livroAberto = l.id; modoLeitura = 'detalhe'; desenharLeitura(); scrollTo(0, 0); });
+        li.append(b);
+        ul.append(li);
+      }
+      $('livros-vazio').hidden = lista.length > 0;
+      $('livros-vazio').textContent = { lendo: 'Nenhum livro em leitura. Toque em + Livro.', iniciar: 'Nenhum livro na fila para ler.', terminado: 'Nenhum livro terminado ainda.' }[abaLeitura];
+    } else if (modoLeitura === 'detalhe') {
+      desenharDetalheLivro();
     }
+  }
 
-    $('livro-nome').textContent = livro.titulo;
-    $('livro-info').textContent = [livro.autor, livro.lido ? 'Lido ✓' : 'Lendo'].filter(Boolean).join(' · ');
-    if (document.activeElement !== $('livro-pagina')) $('livro-pagina').value = livro.pagina;
-    $('livro-de').textContent = livro.total ? `de ${livro.total} (${Math.min(100, Math.round((livro.pagina / livro.total) * 100))}%)` : '';
-    $('barra-livro').parentElement.hidden = !livro.total;
-    $('barra-livro').style.width = livro.total ? `${Math.min(100, (livro.pagina / livro.total) * 100)}%` : '0';
-    $('btn-livro-lido').textContent = livro.lido ? 'Voltar a ler' : 'Terminei o livro';
-    if (document.activeElement !== $('nota-pagina') && !$('nota-texto').value) $('nota-pagina').value = livro.pagina || '';
+  function desenharDetalheLivro() {
+    const l = Dados.obter(livroAberto);
+    if (!l) { modoLeitura = 'lista'; desenharLeitura(); return; }
+    $('titulo-leitura').textContent = NOMES_ABA_LEITURA[Dados.statusLivro(l)];
+    const box = $('cartao-detalhe');
+    box.innerHTML = '';
+    box.append(cartaoLivro(l));
+    if (document.activeElement !== $('livro-posicao')) $('livro-posicao').value = l.posicao;
+    marcarSegmento('seg-status-livro', Dados.statusLivro(l));
+    $('btn-capa').hidden = !ehPC(); // capa: só no PC, igual às outras imagens
+    if (!$('nota-texto').value && document.activeElement !== $('nota-pagina')) $('nota-pagina').value = Dados.paginaAtual(l) || '';
 
     const ul = $('lista-notas');
     ul.innerHTML = '';
-    const notas = Dados.notasDoLivro(livro.id);
+    const notas = Dados.notasDoLivro(l.id);
     for (const n of notas) {
       const li = document.createElement('li');
       li.className = 'nota';
@@ -186,7 +264,7 @@
       let confirmando = false;
       x.addEventListener('click', () => {
         if (!confirmando) { confirmando = true; x.textContent = 'Apagar?'; x.classList.add('confirmar'); return; }
-        Dados.apagar(n.id); desenharLeitura();
+        Dados.apagar(n.id); desenharDetalheLivro();
       });
       topo.append(x);
       const t = document.createElement('p');
@@ -198,63 +276,117 @@
     $('notas-vazio').hidden = notas.length > 0;
   }
 
-  function mudarPagina(valor) {
-    const livro = livroNaTela();
-    if (!livro) return;
-    let p = Math.max(0, Math.floor(Number(valor) || 0));
-    if (livro.total) p = Math.min(p, livro.total);
-    if (p === livro.pagina) return;
-    Dados.salvar({ ...livro, pagina: p });
-    desenharLeitura();
-  }
-  $('btn-pag-menos').addEventListener('click', () => { const l = livroNaTela(); if (l) mudarPagina(l.pagina - 1); });
-  $('btn-pag-mais').addEventListener('click', () => { const l = livroNaTela(); if (l) mudarPagina(l.pagina + 1); });
-  $('livro-pagina').addEventListener('input', () => { clearTimeout(timerPagina); timerPagina = setTimeout(() => mudarPagina($('livro-pagina').value), 600); });
-  $('livro-pagina').addEventListener('change', () => { clearTimeout(timerPagina); mudarPagina($('livro-pagina').value); });
+  // Voltar: do livro/formulário para a lista; da lista para o Início
+  $('btn-voltar-leitura').addEventListener('click', () => {
+    if (modoLeitura !== 'lista') { modoLeitura = 'lista'; editandoLivro = null; desenharLeitura(); } else voltar();
+  });
+  document.querySelectorAll('.aba-leitura').forEach((a) => a.addEventListener('click', () => { abaLeitura = a.dataset.status; desenharLeitura(); }));
 
-  function abrirFormLivro(livro) {
-    editandoLivro = livro ? livro.id : null;
-    $('titulo-form-livro').textContent = livro ? 'Editar livro' : 'Novo livro';
-    $('livro-titulo').value = livro ? livro.titulo : '';
-    $('livro-autor').value = livro ? livro.autor : '';
-    $('livro-total').value = livro && livro.total ? livro.total : '';
-    $('form-livro').hidden = false;
-    $('painel-livro').hidden = true;
-    $('sem-livro').hidden = true;
+  function salvarPosicao() {
+    const l = Dados.obter(livroAberto);
+    if (!l) return;
+    let p = Math.max(0, Math.floor(Number($('livro-posicao').value) || 0));
+    if (l.totalPosicoes) p = Math.min(p, l.totalPosicoes);
+    let atualizado = { ...l, posicao: p };
+    if (Dados.statusLivro(l) === 'iniciar' && p > 0) { Dados.salvar(atualizado); Dados.mudarStatusLivro(l.id, 'lendo'); }
+    else Dados.salvar(atualizado);
+    const novo = Dados.obter(l.id);
+    aviso($('aviso-posicao'), `Página ${Dados.paginaAtual(novo)} de ${novo.totalPaginas} · ${Dados.porcentagem(novo)}%`);
+    $('livro-posicao').blur();
+    desenharDetalheLivro();
+  }
+  $('btn-salvar-posicao').addEventListener('click', salvarPosicao);
+  $('livro-posicao').addEventListener('keydown', (e) => { if (e.key === 'Enter') salvarPosicao(); });
+
+  $('seg-status-livro').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || !livroAberto) return;
+    Dados.mudarStatusLivro(livroAberto, b.dataset.v);
+    abaLeitura = b.dataset.v; // ao voltar, a lista abre na aba nova
+    desenharDetalheLivro();
+  });
+
+  function abrirFormLivro(l) {
+    editandoLivro = l ? l.id : null;
+    $('titulo-form-livro').textContent = l ? 'Editar livro' : 'Novo livro';
+    $('livro-titulo').value = l ? l.titulo : '';
+    $('livro-autor').value = l ? l.autor : '';
+    $('livro-paginas').value = l && l.totalPaginas ? l.totalPaginas : '';
+    $('livro-posicoes').value = l && l.totalPosicoes ? l.totalPosicoes : '';
+    $('livro-posicao-inicial').value = l ? l.posicao : 0;
+    $('livro-avaliacao').value = l && l.avaliacao ? l.avaliacao : '';
+    $('livro-status').value = l ? Dados.statusLivro(l) : abaLeitura;
+    $('rotulo-status-novo').hidden = Boolean(l);
+    modoLeitura = 'form';
+    desenharLeitura();
+    scrollTo(0, 0);
     $('livro-titulo').focus();
   }
-  function fecharFormLivro() { $('form-livro').hidden = true; editandoLivro = null; desenharLeitura(); }
   $('btn-novo-livro').addEventListener('click', () => abrirFormLivro(null));
-  $('btn-editar-livro').addEventListener('click', () => abrirFormLivro(livroNaTela()));
-  $('btn-cancelar-livro').addEventListener('click', fecharFormLivro);
+  $('btn-editar-livro').addEventListener('click', () => abrirFormLivro(Dados.obter(livroAberto)));
+  $('btn-cancelar-livro').addEventListener('click', () => { modoLeitura = editandoLivro ? 'detalhe' : 'lista'; editandoLivro = null; desenharLeitura(); });
   $('form-livro').addEventListener('submit', (e) => {
     e.preventDefault();
-    const dados = { titulo: $('livro-titulo').value.trim(), autor: $('livro-autor').value.trim(), total: Math.max(0, Math.floor(Number($('livro-total').value) || 0)) };
-    if (!dados.titulo) return;
+    const num = (id) => Math.max(0, Math.floor(Number($(id).value) || 0));
+    const dados = {
+      titulo: $('livro-titulo').value.trim(),
+      autor: $('livro-autor').value.trim(),
+      totalPaginas: num('livro-paginas'),
+      totalPosicoes: num('livro-posicoes'),
+      posicao: num('livro-posicao-inicial'),
+      avaliacao: Math.max(0, Math.min(5, Number(String($('livro-avaliacao').value).replace(',', '.')) || 0)),
+    };
+    if (!dados.titulo || !dados.totalPaginas || !dados.totalPosicoes) return;
+    dados.posicao = Math.min(dados.posicao, dados.totalPosicoes);
     const atual = editandoLivro && Dados.obter(editandoLivro);
-    livroAberto = atual ? Dados.salvar({ ...atual, ...dados }).id : Dados.novoLivro(dados).id;
-    fecharFormLivro();
-  });
-  $('btn-livro-lido').addEventListener('click', () => { const l = livroNaTela(); if (l) { Dados.salvar({ ...l, lido: !l.lido, pagina: !l.lido && l.total ? l.total : l.pagina }); desenharLeitura(); } });
-  let confirmandoLivro = false;
-  $('btn-apagar-livro').addEventListener('click', () => {
-    const l = livroNaTela();
-    if (!l) return;
-    if (!confirmandoLivro) { confirmandoLivro = true; $('btn-apagar-livro').textContent = 'Toque de novo para apagar (some com as anotações)'; setTimeout(() => { confirmandoLivro = false; $('btn-apagar-livro').textContent = 'Apagar livro'; }, 4000); return; }
-    confirmandoLivro = false;
-    $('btn-apagar-livro').textContent = 'Apagar livro';
-    Dados.apagarLivro(l.id);
-    livroAberto = null;
+    if (atual) livroAberto = Dados.salvar({ ...atual, ...dados }).id;
+    else { const st = $('livro-status').value; livroAberto = Dados.novoLivro({ ...dados, status: st }).id; abaLeitura = st; }
+    editandoLivro = null;
+    modoLeitura = 'detalhe';
     desenharLeitura();
   });
+
+  let confirmandoLivro = false;
+  $('btn-apagar-livro').addEventListener('click', () => {
+    if (!livroAberto) return;
+    if (!confirmandoLivro) {
+      confirmandoLivro = true;
+      $('btn-apagar-livro').textContent = 'Toque de novo para apagar (some com as anotações)';
+      setTimeout(() => { confirmandoLivro = false; $('btn-apagar-livro').textContent = 'Apagar livro'; }, 4000);
+      return;
+    }
+    confirmandoLivro = false;
+    $('btn-apagar-livro').textContent = 'Apagar livro';
+    Dados.apagarLivro(livroAberto);
+    livroAberto = null;
+    modoLeitura = 'lista';
+    desenharLeitura();
+  });
+
+  // Capa do livro: só no PC. Reduzida (600 px) antes de subir.
+  $('entrada-capa').addEventListener('change', async () => {
+    const f = $('entrada-capa').files[0];
+    $('entrada-capa').value = '';
+    if (!f || !livroAberto) return;
+    const id = `capa-${livroAberto}`;
+    try {
+      aviso($('aviso-capa'), 'Enviando capa…');
+      const url = await reduzirImagem(f, 600);
+      await Conta.pedir('/imagem', { metodo: 'POST', dados: { id, url } });
+      Dados.guardarImagem(id, url);
+      aviso($('aviso-capa'), 'Capa trocada. Aparece no celular na próxima sincronização.');
+      desenharDetalheLivro();
+    } catch (e) { aviso($('aviso-capa'), e.message, true); }
+  });
+
   $('form-nota').addEventListener('submit', (e) => {
     e.preventDefault();
-    const l = livroNaTela();
+    const l = Dados.obter(livroAberto);
     const txt = $('nota-texto').value.trim();
     if (!l || !txt) return;
     Dados.novaNota(l.id, txt, Math.max(0, Math.floor(Number($('nota-pagina').value) || 0)));
     $('nota-texto').value = '';
-    desenharLeitura();
+    desenharDetalheLivro();
   });
 
   // + Novo: já cria o item na aba que você está vendo
@@ -628,7 +760,11 @@
     const m = Dados.meta();
     const quando = m.ultimaSync ? new Date(m.ultimaSync).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'nunca';
     const pend = m.pendentes.length;
-    $('info-sync').textContent = `Última sincronização: ${quando}.` + (pend ? ` ${pend} mudança(s) esperando para subir.` : ' Tudo em dia.') + (ultimoStatusSync === 'erro' ? ' A última tentativa falhou.' : '');
+    const prox = new Date(Sincronizacao.proxima());
+    const quandoProx = prox <= new Date() ? 'na próxima vez que abrir o app' : prox.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    $('info-sync').textContent = `O app sincroniza 3 vezes por dia (a cada 8 horas) para gastar pouco do servidor. Última: ${quando}. Próxima: ${quandoProx}.`
+      + (pend ? ` ${pend} mudança(s) guardadas no aparelho esperando para subir.` : ' Tudo em dia.')
+      + (ultimoStatusSync === 'erro' ? ' A última tentativa falhou.' : '');
   }
   $('btn-sync').addEventListener('click', () => Sincronizacao.agora());
   $('btn-copiar').addEventListener('click', async () => {
@@ -703,8 +839,8 @@
   Sincronizacao.configurar((status, msg) => {
     ultimoStatusSync = status;
     const el = $('status-sync');
-    el.textContent = { sincronizando: '↻', ok: '', offline: 'offline', erro: '!' }[status] ?? '';
-    el.title = status === 'erro' ? msg : status === 'offline' ? 'Sem internet: salvo no aparelho' : '';
+    el.textContent = { sincronizando: '↻', ok: '', offline: 'offline', erro: '!', guardado: '•' }[status] ?? '';
+    el.title = status === 'erro' ? msg : status === 'offline' ? 'Sem internet: salvo no aparelho' : status === 'guardado' ? 'Salvo no aparelho. Sobe na próxima sincronização.' : '';
     el.className = `status-sync ${status}`;
     if (!telas.config.hidden) atualizarInfoSync();
   });
@@ -713,7 +849,7 @@
   Dados.quandoMudar(() => {
     if (!telas.inicio.hidden) desenharInicio();
     else if (!telas.dia.hidden) desenharDia();
-    else if (!telas.leitura.hidden && $('form-livro').hidden) desenharLeitura();
+    else if (!telas.leitura.hidden && modoLeitura !== 'form') desenharLeitura();
     else if (!telas.config.hidden) desenharPrevias();
   });
 

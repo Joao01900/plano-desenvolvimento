@@ -245,5 +245,29 @@ code { font-size: 13px; background: var(--campo); padding: 1px 5px; border-radiu
 .nota-topo .confirmar { font-size: 12px; color: var(--perigo); }
 .nota-texto { margin: 4px 0 0; white-space: pre-wrap; font-size: 15px; }
 
+/* --- Leitura: cartões como no seu desenho --- */
+.lista-livros { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.botao-cartao { width: 100%; background: none; border: 0; padding: 0; text-align: left; }
+.botao-cartao:active { opacity: .75; }
+.cartao-livro { display: flex; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--linha); border-radius: 16px; background: var(--campo); }
+.capa-livro { width: 74px; height: 108px; flex: none; border-radius: 6px; background: var(--bg) center/cover no-repeat; box-shadow: 0 2px 8px rgba(0,0,0,.25); display: grid; place-items: center; font-size: 28px; font-weight: 700; color: var(--suave); }
+.meio-livro { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.meio-livro h3 { margin: 0 0 2px; font-size: 15px; font-weight: 700; line-height: 1.25; }
+.avaliacao { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.avaliacao::before { content: '★ '; color: #e0a526; }
+.info-livro { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.info-livro span { color: var(--suave); }
+.lado-livro { flex: none; display: grid; justify-items: center; gap: 4px; }
+.dias-livro { font-size: 12px; font-weight: 600; color: var(--suave); white-space: nowrap; }
+.anel { width: 64px; height: 64px; transform: rotate(-90deg); }
+.anel-fundo { fill: none; stroke: var(--linha); stroke-width: 6; }
+.anel-arco { fill: none; stroke: var(--acento); stroke-width: 6; stroke-linecap: round; transition: stroke-dasharray .4s; }
+.anel-texto { transform: rotate(90deg); transform-origin: 32px 32px; text-anchor: middle; font-size: 13px; font-weight: 700; fill: var(--ink); }
+.bloco-posicao { display: flex; align-items: center; gap: 10px; margin: 16px 0 4px; flex-wrap: wrap; }
+#seg-status-livro { margin: 10px 0; }
+.rotulo-campo { display: grid; gap: 4px; font-size: 13px; color: var(--suave); margin-bottom: 10px; }
+.dois-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+select.campo { appearance: auto; }
+
 .troca-imagem { display: flex; gap: 14px; align-items: center; margin: 12px 0; }
 .previa { width: 160px; height: 90px; flex: none; border-radius: 10px; background: var(--campo) center/cover; display: grid; place-items: center; font-size: 12px; color: var(--suave); }
