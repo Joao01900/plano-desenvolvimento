@@ -77,6 +77,58 @@
     return `${antes}${feitos} de ${total} feitos`;
   }
 
+  // "hoje", "ontem", "há 3 dias", "há 2 semanas"...
+  function quando(ms) {
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const d1 = new Date(ms); d1.setHours(0, 0, 0, 0);
+    const dias = Math.round((d0 - d1) / 86400000);
+    if (dias <= 0) return 'hoje';
+    if (dias === 1) return 'ontem';
+    if (dias < 14) return `há ${dias} dias`;
+    if (dias < 60) return `há ${Math.round(dias / 7)} semanas`;
+    return `há ${Math.round(dias / 30)} meses`;
+  }
+  // O que dizer sobre o último item de cada área
+  function detalheUltimo(r) {
+    const estrela = (n) => (n ? ` · ★ ${String(n).replace('.', ',')}` : '');
+    if (r.tipo === 'livro') {
+      const st = Dados.statusLivro(r);
+      if (st === 'lendo') return r.totalPaginas ? `pág. ${Dados.paginaAtual(r)} de ${r.totalPaginas} (${Dados.porcentagem(r)}%)` : 'Em leitura';
+      return st === 'terminado' ? `Terminado${estrela(r.avaliacao)}` : 'A iniciar';
+    }
+    if (r.tipo === 'filme') return r.status === 'assistido' ? `Filme assistido${estrela(r.nota)}` : 'Filme na lista';
+    if (r.tipo === 'serie') {
+      if (r.status === 'assistindo') return `Série · T${r.temporada || 1}E${r.episodio || 0} (${Dados.porcentagemSerie(r)}%)`;
+      return r.status === 'assistido' ? `Série vista${estrela(r.nota)}` : 'Série na lista';
+    }
+    if (r.tipo === 'jogo') {
+      const h = r.horas ? ` · ${r.horas} h` : '';
+      if (r.status === 'jogando') return `Jogando${h}`;
+      return r.status === 'zerado' ? `Zerado${h}${estrela(r.nota)}` : 'Na lista';
+    }
+    return '';
+  }
+  function desenharUltimo(area) {
+    const el = $(`ultimo-${area}`);
+    const u = Dados.ultimoAtualizado(area);
+    el.hidden = !u;
+    el.innerHTML = '';
+    if (!u) return;
+    const capa = document.createElement('span');
+    capa.className = `ultimo-capa${u.reg.tipo === 'jogo' ? ' larga' : ''}`;
+    const url = Dados.imagem(`capa-${u.reg.id}`);
+    if (url) capa.style.backgroundImage = `url("${url}")`;
+    else capa.textContent = (u.reg.titulo || '?').trim().charAt(0).toUpperCase();
+    const txt = document.createElement('span');
+    txt.className = 'ultimo-texto';
+    const t = document.createElement('b');
+    t.textContent = u.reg.titulo || 'Sem título'; // textContent: o título nunca vira código
+    const d = document.createElement('small');
+    d.textContent = `${detalheUltimo(u.reg)} · ${quando(u.em)}`;
+    txt.append(t, d);
+    el.append(capa, txt);
+  }
+
   function desenharSequencias() {
     for (const tipo of ['treino', 'estudo']) {
       const { dias, fezHoje } = Dados.sequencia(tipo);
@@ -100,20 +152,22 @@
     pintarBanner($('banner-jogos'), 'jogos');
     $('progresso-treino').textContent = textoProgresso('treino');
     $('progresso-estudo').textContent = textoProgresso('estudo');
-    const livro = Dados.livros('lendo')[0];
-    $('progresso-leitura').textContent = livro
-      ? `${livro.titulo} — pág. ${Dados.paginaAtual(livro)} de ${livro.totalPaginas} (${Dados.porcentagem(livro)}%) · ${Dados.diasLendo(livro)} dia(s)`
+    // Leitura, Filmes e Jogos: o último que você mexeu aparece em destaque no banner,
+    // e a linha de baixo vira um resumo da área.
+    for (const area of ['leitura', 'filmes', 'jogos']) desenharUltimo(area);
+    const nL = Dados.livros('lendo').length, nT = Dados.livros('terminado').length, nI = Dados.livros('iniciar').length;
+    $('progresso-leitura').textContent = Dados.livros().length
+      ? [nL && `${nL} em leitura`, nI && `${nI} a iniciar`, nT && `${nT} terminado(s)`].filter(Boolean).join(' · ')
       : 'Toque para colocar o livro que você está lendo';
     const nA = Dados.filmes('assistir').length, nV = Dados.filmes('assistido').length;
-    const sA = Dados.series('assistindo')[0];
-    const partes = [];
-    if (nA || nV) partes.push(`${nA} filme(s) na lista · ${nV} visto(s)`);
-    if (sA) partes.push(`${sA.titulo}: T${sA.temporada}E${sA.episodio}`);
-    $('progresso-filmes').textContent = partes.length ? partes.join(' — ') : 'Toque para adicionar filmes e séries';
-    const jJ = Dados.jogos('jogando')[0];
-    const nZ = Dados.jogos('zerado').length;
-    $('progresso-jogos').textContent = jJ ? `Jogando ${jJ.titulo}${jJ.horas ? ` · ${jJ.horas} h` : ''}${nZ ? ` — ${nZ} zerado(s)` : ''}`
-      : (Dados.jogos().length ? `${Dados.jogos('jogar').length} na lista · ${nZ} zerado(s)` : 'Toque para adicionar jogos');
+    const nS = Dados.series('assistindo').length, nSV = Dados.series('assistido').length;
+    const nSL = Dados.series('assistir').length;
+    const partes = [nV && `${nV} filme(s) visto(s)`, nA && `${nA} na lista`, nS && `${nS} série(s) assistindo`, nSV && `${nSV} série(s) vista(s)`, nSL && `${nSL} série(s) na lista`].filter(Boolean);
+    $('progresso-filmes').textContent = partes.length ? partes.slice(0, 3).join(' · ') : 'Toque para adicionar filmes e séries';
+    const nJ = Dados.jogos('jogando').length, nZ = Dados.jogos('zerado').length, nP = Dados.jogos('jogar').length;
+    $('progresso-jogos').textContent = Dados.jogos().length
+      ? [nJ && `${nJ} jogando`, nP && `${nP} na lista`, nZ && `${nZ} zerado(s)`].filter(Boolean).join(' · ')
+      : 'Toque para adicionar jogos';
 
     for (const s of Object.keys(NOMES_STATUS)) {
       const n = Dados.itensDoStatus(s).length;

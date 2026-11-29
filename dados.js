@@ -196,6 +196,26 @@ const Dados = (() => {
   }
   const novoJogo = (dados) => salvar(comStatusJogo({ id: novoId(), tipo: 'jogo', titulo: '', desenvolvedora: '', generos: '', plataformas: '', ano: 0, nota: 0, horas: 0, inicio: null, fim: null, ...dados }, dados.status || 'jogar'));
   const mudarStatusJogo = (id, status) => registros[id] && salvar(comStatusJogo(registros[id], status));
+  // ---- O último que você mexeu em cada área (para mostrar no banner) ----
+  // Leitura: uma anotação nova também conta como mexer no livro.
+  // Filmes: vale tanto filme quanto série.
+  function ultimoAtualizado(area) {
+    let cands = [];
+    if (area === 'leitura') {
+      cands = livros().map((l) => ({ reg: l, em: l.atualizadoEm }));
+      for (const n of listar('nota')) {
+        const l = obter(n.livroId);
+        if (l) cands.push({ reg: l, em: n.atualizadoEm });
+      }
+    } else if (area === 'filmes') {
+      cands = [...filmes(), ...series()].map((r) => ({ reg: r, em: r.atualizadoEm }));
+    } else if (area === 'jogos') {
+      cands = jogos().map((j) => ({ reg: j, em: j.atualizadoEm }));
+    }
+    if (!cands.length) return null;
+    return cands.reduce((a, b) => (b.em > a.em ? b : a));
+  }
+
   // Dias jogando: do dia em que começou até hoje (ou até o dia em que zerou)
   function diasJogando(j) {
     if (!j.inicio) return 0;
@@ -305,6 +325,7 @@ const Dados = (() => {
     filmes, novoFilme, mudarStatusFilme,
     jogos, novoJogo, mudarStatusJogo, diasJogando,
     series, novaSerie, mudarStatusSerie, marcarEpisodio, proximoEpisodio, temporadasDe, totalEpisodios, episodiosVistos, porcentagemSerie,
+    ultimoAtualizado,
     livros, novoLivro, mudarStatusLivro, statusLivro, paginaAtual, porcentagem, diasLendo, notasDoLivro, novaNota, apagarLivro,
     imagem, guardarImagem,
     pendentesParaEnviar, confirmarEnvio, aplicarDoServidor, marcarTodosPendentes, limparTudo,
