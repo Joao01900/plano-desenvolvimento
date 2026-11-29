@@ -76,14 +76,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, label:focus-w
 }
 .banner-treino { min-height: 150px; }
 .banner-estudo { min-height: 104px; background-color: var(--campo); }
-.banner.com-imagem { color: #fff; }
+.banner.com-imagem { color: #fff; min-height: 0; background-size: cover; background-position: center; padding: 12px 16px; }
+/* A arte do banner já tem o título desenhado: esconde o título escrito e deixa só o progresso */
+.banner.com-imagem .banner-titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.banner.com-imagem .banner-sub { font-size: 13px; opacity: 1; }
 .banner:active { transform: scale(.99); }
 .banner-texto { display: grid; gap: 2px; }
 .banner-titulo { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .banner-sub { font-size: 14px; opacity: .85; }
 .banner.com-imagem .banner-titulo, .banner.com-imagem .banner-sub { text-shadow: 0 1px 6px rgba(0,0,0,.45); }
 
-.capa { height: 140px; border-radius: 14px; background-size: cover; background-position: center; margin-bottom: 8px; }
+.capa { min-height: 60px; border-radius: 14px; background-size: cover; background-position: center; margin-bottom: 8px; }
 
 /* --- Lista --- */
 .secao-titulo { margin: 20px 0 0; border-bottom: 1px solid var(--linha); }

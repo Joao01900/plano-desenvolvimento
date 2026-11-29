@@ -46,10 +46,22 @@
   const aviso = (el, txt, erro = false) => { el.textContent = txt; el.classList.toggle('erro', erro); };
 
   // ---------- Início ----------
+  // Mede a proporção (largura ÷ altura) de cada imagem uma vez e guarda,
+  // para o banner ter exatamente o formato da imagem e nada sair cortado.
+  const proporcoes = new Map();
+  function aplicarProporcao(el, url) {
+    if (!url) { el.style.aspectRatio = ''; return; }
+    if (proporcoes.has(url)) { el.style.aspectRatio = proporcoes.get(url); return; }
+    const img = new Image();
+    img.onload = () => { const r = `${img.naturalWidth} / ${img.naturalHeight}`; proporcoes.set(url, r); el.style.aspectRatio = r; };
+    img.src = url;
+  }
   function pintarBanner(el, id) {
     const url = Dados.imagem(id);
-    el.style.backgroundImage = url ? `linear-gradient(to top, rgba(0,0,0,.55), rgba(0,0,0,.05) 60%), url("${url}")` : '';
+    // Escurece só a parte de baixo, onde fica o texto do progresso
+    el.style.backgroundImage = url ? `linear-gradient(to top, rgba(0,0,0,.72), rgba(0,0,0,0) 45%), url("${url}")` : '';
     el.classList.toggle('com-imagem', Boolean(url));
+    aplicarProporcao(el, url);
   }
   function textoProgresso(tipo) {
     if (tipo === 'estudo') {
@@ -1109,6 +1121,7 @@
     const url = Dados.imagem(diaAtual);
     capa.hidden = !url;
     capa.style.backgroundImage = url ? `url("${url}")` : '';
+    aplicarProporcao(capa, url); // a capa no topo da tela também aparece inteira
 
     const ehTreino = diaAtual === 'treino';
     const ehEstudo = diaAtual === 'estudo';
