@@ -513,6 +513,24 @@ async function atender(request, env, responder) {
     return responder({ ok: true, url, agora });
   }
 
+  // Diagnóstico do corretor (temporário): mostra o que cada fonte sugere
+  if (metodo === 'GET' && pathname === '/corretor-teste') {
+    const q = new URL(request.url).searchParams.get('q') || '';
+    const fontes = {
+      google: `https://suggestqueries.google.com/complete/search?client=firefox&hl=pt-BR&ie=UTF-8&oe=UTF-8&q=${encodeURIComponent(q)}`,
+      google2: `https://www.google.com/complete/search?client=chrome&hl=pt-BR&q=${encodeURIComponent(q)}`,
+      ddg: `https://duckduckgo.com/ac/?q=${encodeURIComponent(q)}&kl=br-pt`,
+      bing: `https://api.bing.com/osjson.aspx?query=${encodeURIComponent(q)}&market=pt-BR`,
+      amazon: `https://completion.amazon.com.br/api/2017/suggestions?limit=5&prefix=${encodeURIComponent(q)}&alias=stripbooks&mid=A2Q3Y263D00KWC&site-variant=desktop&lop=pt_BR`,
+    };
+    const out = {};
+    await Promise.all(Object.entries(fontes).map(async ([k, u]) => {
+      try { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0', accept: 'application/json,*/*' } }); out[k] = `${r.status} ${(await r.text()).slice(0, 300)}`; }
+      catch (e) { out[k] = 'erro ' + e.message; }
+    }));
+    return responder(out);
+  }
+
   // Gera um link novo: o antigo para de funcionar em todos os aparelhos
   if (metodo === 'POST' && pathname === '/novo-link') return responder({ token: await trocarToken(db) });
 
