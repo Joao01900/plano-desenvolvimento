@@ -952,7 +952,7 @@
       const r = await Conta.pedir('/backup');
       const quando = r.ultimo ? new Date(r.ultimo).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'nunca';
       $('info-planilha').textContent = r.ligada
-        ? `Toda segunda-feira de manhã o servidor manda uma cópia de tudo para a sua planilha no Drive. Última cópia: ${quando}.`
+        ? `Toda noite, às 23:50, o servidor atualiza a sua planilha no Drive: uma aba por mês com o que você fez. Última cópia: ${quando}.`
         : 'A planilha ainda não foi ligada ao servidor.';
     } catch { /* sem internet: deixa o texto como está */ }
   }
