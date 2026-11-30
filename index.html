@@ -176,6 +176,14 @@
     <!-- Adicionar / editar livro -->
     <form id="form-livro" class="bloco" hidden>
       <h2 id="titulo-form-livro">Novo livro</h2>
+      <div class="linha-adicionar">
+        <input id="livro-busca" class="campo" placeholder="Nome do livro ou autor" autocomplete="off">
+        <button id="btn-buscar-livro" class="btn-primario" type="button">Buscar</button>
+      </div>
+      <p class="suave pequeno">Busque e toque no livro certo: o app preenche nome, autor, páginas e a capa sozinho. As posições do Kindle você digita.</p>
+      <p id="aviso-busca-livro" class="aviso" aria-live="polite"></p>
+      <div id="resultados-livro" class="resultados-filme"></div>
+      <div id="escolhido-livro" class="escolhido-filme" hidden></div>
       <label class="rotulo-campo">Nome do livro<input id="livro-titulo" class="campo" maxlength="200" required></label>
       <label class="rotulo-campo">Autor (opcional)<input id="livro-autor" class="campo" maxlength="200"></label>
       <div class="dois-campos">
@@ -189,7 +197,7 @@
       <label class="rotulo-campo" id="rotulo-status-novo">Colocar em
         <select id="livro-status" class="campo"><option value="lendo">Em leitura</option><option value="iniciar">A iniciar</option><option value="terminado">Terminados</option></select>
       </label>
-      <p class="suave pequeno">A página atual é calculada sozinha: posição atual ÷ total de posições × total de páginas. A capa você coloca pelo PC depois de salvar.</p>
+      <p class="suave pequeno">A página atual é calculada sozinha: posição atual ÷ total de posições × total de páginas. Sem busca, a capa você coloca pelo PC depois de salvar.</p>
       <div class="botoes">
         <button class="btn-primario" type="submit">Salvar</button>
         <button id="btn-cancelar-livro" class="btn-texto" type="button">Cancelar</button>

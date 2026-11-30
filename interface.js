@@ -399,15 +399,69 @@
     $('livro-avaliacao').value = l && l.avaliacao ? l.avaliacao : '';
     $('livro-status').value = l ? Dados.statusLivro(l) : abaLeitura;
     $('rotulo-status-novo').hidden = Boolean(l);
+    capaLivro = '';
+    $('livro-busca').value = l ? l.titulo : '';
+    $('resultados-livro').innerHTML = '';
+    $('escolhido-livro').hidden = true;
+    aviso($('aviso-busca-livro'), '');
     modoLeitura = 'form';
     desenharLeitura();
     scrollTo(0, 0);
-    $('livro-titulo').focus();
+    $(l ? 'livro-titulo' : 'livro-busca').focus();
   }
+
+  // ---------- Buscar livro (servidor: Google Books, com Open Library de reserva) ----------
+  let capaLivro = '';
+  async function buscarLivro() {
+    const q = $('livro-busca').value.trim();
+    if (!q) return;
+    const caixa = $('resultados-livro');
+    caixa.innerHTML = '';
+    aviso($('aviso-busca-livro'), 'Procurando…');
+    try {
+      const r = await Conta.pedir(`/livros/buscar?q=${encodeURIComponent(q)}`);
+      if (!r.livros.length) { aviso($('aviso-busca-livro'), 'Não achei. Tente só o nome do livro, ou nome + autor.', true); return; }
+      aviso($('aviso-busca-livro'), r.fonte === 'openlibrary'
+        ? 'Toque no livro certo. (Veio da busca reserva: confira o número de páginas da sua edição.)'
+        : 'Toque no livro certo.');
+      for (const x of r.livros) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'resultado-filme';
+        const img = document.createElement('div');
+        img.className = 'capa-mini';
+        if (x.capa) img.style.backgroundImage = `url("${x.capa}")`;
+        const txt = document.createElement('div');
+        const t = document.createElement('b'); t.textContent = `${x.titulo}${x.ano ? ` (${x.ano})` : ''}`;
+        const d = document.createElement('span'); d.className = 'suave pequeno';
+        d.textContent = [x.autor, x.paginas ? `${x.paginas} páginas` : 'páginas não informadas', x.editora].filter(Boolean).join(' · ');
+        txt.append(t, d);
+        b.append(img, txt);
+        b.addEventListener('click', () => {
+          $('livro-titulo').value = x.titulo;
+          $('livro-autor').value = x.autor;
+          if (x.paginas) $('livro-paginas').value = x.paginas;
+          capaLivro = x.capa;
+          caixa.innerHTML = '';
+          const esc = $('escolhido-livro');
+          esc.hidden = false;
+          esc.innerHTML = '';
+          esc.append(img.cloneNode(), Object.assign(document.createElement('span'), {
+            textContent: x.paginas ? 'Escolhido. Coloque o total de posições e toque em Salvar.' : 'Escolhido. Coloque as páginas e as posições e toque em Salvar.',
+          }));
+          aviso($('aviso-busca-livro'), '');
+          $(x.paginas ? 'livro-posicoes' : 'livro-paginas').focus();
+        });
+        caixa.append(b);
+      }
+    } catch (e) { aviso($('aviso-busca-livro'), e.message, true); }
+  }
+  $('btn-buscar-livro').addEventListener('click', buscarLivro);
+  $('livro-busca').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); buscarLivro(); } });
   $('btn-novo-livro').addEventListener('click', () => abrirFormLivro(null));
   $('btn-editar-livro').addEventListener('click', () => abrirFormLivro(Dados.obter(livroAberto)));
   $('btn-cancelar-livro').addEventListener('click', () => { modoLeitura = editandoLivro ? 'detalhe' : 'lista'; editandoLivro = null; desenharLeitura(); });
-  $('form-livro').addEventListener('submit', (e) => {
+  $('form-livro').addEventListener('submit', async (e) => {
     e.preventDefault();
     const num = (id) => Math.max(0, Math.floor(Number($(id).value) || 0));
     const dados = {
@@ -427,7 +481,19 @@
     editandoLivro = null;
     modoLeitura = 'detalhe';
     desenharLeitura();
-    if (eraNovo && ehPC() && !Dados.imagem(`capa-${livroAberto}`)) abrirBuscaCapa(); // livro novo no PC: já procura a capa
+    const capa = capaLivro;
+    capaLivro = '';
+    if (capa) {
+      // Capa do livro escolhido na busca: o servidor baixa e guarda (funciona no celular também)
+      const id = `capa-${livroAberto}`;
+      try {
+        const r = await Conta.pedir('/livros/capa', { metodo: 'POST', dados: { id, capa } });
+        Dados.guardarImagem(id, r.url);
+        desenharDetalheLivro();
+        return;
+      } catch (err) { console.warn('Capa da busca falhou', err); }
+    }
+    if (eraNovo && ehPC() && !Dados.imagem(`capa-${livroAberto}`)) abrirBuscaCapa(); // sem capa: no PC já abre a busca de capas
   });
 
   let confirmandoLivro = false;
