@@ -255,10 +255,10 @@ async function buscarOpenLibrary(q) {
 }
 
 // ---------- Corretor de busca ("você quis dizer…") ----------
-// Só entra quando a busca normal não acha nada. Pergunta a até 3 fontes grátis e sem chave
+// Só entra quando a busca normal não acha nada. Pergunta ao DuckDuckGo e à Wikipédia (grátis, sem chave)
 // qual seria o jeito certo de escrever, e tenta de novo com a primeira que der resultado.
 const SEM_ACENTO = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-const LIXO_SUGESTAO = /\s+(pdf|resumo|livro|filme|serie|série|trailer|elenco|dublado|legendado|download|gameplay|jogo|online|completo|epub|wiki|netflix|torrent|gratis|grátis)\b.*$/i;
+const LIXO_SUGESTAO = /\s+(pdf|resumo|livro|filme|serie|série|trailer|elenco|dublado|legendado|download|gameplay|jogo|online|completo|epub|mobi|kindle|audiobook|sinopse|resenha|frases|wiki|netflix|torrent|gratis|grátis)\b.*$/i;
 async function sugestoesDeEscrita(q) {
   const achadas = [];
   const juntar = (t) => {
@@ -268,9 +268,9 @@ async function sugestoesDeEscrita(q) {
   };
   const tentar = async (f) => { try { await f(); } catch (e) { console.warn('corretor', e.message); } };
   await tentar(async () => {
-    // Autocompletar do Google (o mesmo da barra de pesquisa)
-    const r = await fetch(`https://suggestqueries.google.com/complete/search?client=firefox&hl=pt-BR&ie=UTF-8&oe=UTF-8&q=${encodeURIComponent(q)}`);
-    if (r.ok) { const d = JSON.parse(await r.text()); (d[1] || []).slice(0, 3).forEach(juntar); }
+    // Autocompletar do DuckDuckGo (o do Google bloqueia servidores)
+    const r = await fetch(`https://duckduckgo.com/ac/?q=${encodeURIComponent(q)}&kl=br-pt`, { headers: { 'User-Agent': 'Mozilla/5.0', accept: 'application/json' } });
+    if (r.ok) ((await r.json()) || []).slice(0, 4).forEach((x) => juntar(x.phrase));
   });
   for (const idioma of ['pt', 'en']) {
     if (achadas.length >= 3) break;
@@ -511,24 +511,6 @@ async function atender(request, env, responder) {
     await db.prepare(`INSERT INTO imagens (id, url, atualizado, versao) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET url = excluded.url, atualizado = excluded.atualizado, versao = excluded.versao`)
       .bind(id, url, agora, agora).run();
     return responder({ ok: true, url, agora });
-  }
-
-  // Diagnóstico do corretor (temporário): mostra o que cada fonte sugere
-  if (metodo === 'GET' && pathname === '/corretor-teste') {
-    const q = new URL(request.url).searchParams.get('q') || '';
-    const fontes = {
-      google: `https://suggestqueries.google.com/complete/search?client=firefox&hl=pt-BR&ie=UTF-8&oe=UTF-8&q=${encodeURIComponent(q)}`,
-      google2: `https://www.google.com/complete/search?client=chrome&hl=pt-BR&q=${encodeURIComponent(q)}`,
-      ddg: `https://duckduckgo.com/ac/?q=${encodeURIComponent(q)}&kl=br-pt`,
-      bing: `https://api.bing.com/osjson.aspx?query=${encodeURIComponent(q)}&market=pt-BR`,
-      amazon: `https://completion.amazon.com.br/api/2017/suggestions?limit=5&prefix=${encodeURIComponent(q)}&alias=stripbooks&mid=A2Q3Y263D00KWC&site-variant=desktop&lop=pt_BR`,
-    };
-    const out = {};
-    await Promise.all(Object.entries(fontes).map(async ([k, u]) => {
-      try { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0', accept: 'application/json,*/*' } }); out[k] = `${r.status} ${(await r.text()).slice(0, 300)}`; }
-      catch (e) { out[k] = 'erro ' + e.message; }
-    }));
-    return responder(out);
   }
 
   // Gera um link novo: o antigo para de funcionar em todos os aparelhos
