@@ -213,17 +213,45 @@ async function buscarGoogleBooks(env, q) {
   livros.sort((a, b) => (b.idioma === 'pt') - (a.idioma === 'pt') || Boolean(b.paginas) - Boolean(a.paginas));
   return livros.slice(0, 8);
 }
-// Open Library: reserva, sem chave. As páginas são a média das edições.
-async function buscarOpenLibrary(q) {
-  const r = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=8&fields=title,author_name,number_of_pages_median,first_publish_year,cover_i,publisher`,
-    { headers: { 'User-Agent': 'PlanoDeDesenvolvimento/1.0 (app pessoal)' } });
+// Open Library: grátis e sem chave. Pede primeiro a EDIÇÃO EM PORTUGUÊS de cada obra
+// (título, editora, capa e páginas daquela edição); completa com as outras se faltar.
+const OL = 'https://openlibrary.org';
+const OL_CAB = { headers: { 'User-Agent': 'PlanoDeDesenvolvimento/1.0 (app pessoal)' } };
+const OL_CAMPOS = 'key,title,author_name,number_of_pages_median,first_publish_year,cover_i,editions,editions.key,editions.title,editions.language,editions.publisher,editions.cover_i,editions.publish_date';
+async function buscaOL(q, emPortugues) {
+  const consulta = emPortugues ? `${q} language:por` : q;
+  const r = await fetch(`${OL}/search.json?q=${encodeURIComponent(consulta)}&lang=por&limit=8&fields=${OL_CAMPOS}`, OL_CAB);
   if (!r.ok) throw new Error(`Open Library ${r.status}`);
-  const d = await r.json();
-  return (d.docs || []).map((x) => ({
-    titulo: String(x.title || '').slice(0, 200), autor: (x.author_name || []).slice(0, 2).join(', '),
-    paginas: x.number_of_pages_median || 0, editora: (x.publisher || [])[0] || '', ano: x.first_publish_year || 0, idioma: '',
-    capa: x.cover_i ? `https://covers.openlibrary.org/b/id/${x.cover_i}-L.jpg` : '',
+  return (await r.json()).docs || [];
+}
+async function buscarOpenLibrary(q) {
+  const isbn = q.replace(/[-\s]/g, '');
+  const ehIsbn = /^(\d{9}[\dXx]|\d{13})$/.test(isbn);
+  let docs = ehIsbn ? await buscaOL(`isbn:${isbn}`, false) : await buscaOL(q, true);
+  if (!ehIsbn && docs.length < 4) {
+    const jaTem = new Set(docs.map((d) => d.key));
+    docs = docs.concat((await buscaOL(q, false).catch(() => [])).filter((d) => !jaTem.has(d.key)));
+  }
+  docs = docs.slice(0, 8);
+  // Páginas da edição: o índice de busca não traz, então lê a ficha de cada edição (em paralelo)
+  const livros = await Promise.all(docs.map(async (d) => {
+    const e = (d.editions?.docs || [])[0] || {};
+    let paginas = 0;
+    if (e.key) {
+      const ed = await fetch(`${OL}${e.key}.json`, OL_CAB).then((x) => (x.ok ? x.json() : {})).catch(() => ({}));
+      paginas = Number(ed.number_of_pages) || 0;
+    }
+    const capaId = e.cover_i || d.cover_i;
+    const ano = Number(String(e.publish_date || '').match(/\d{4}/)?.[0]) || d.first_publish_year || 0;
+    return {
+      titulo: String(e.title || d.title || '').slice(0, 200), autor: (d.author_name || []).slice(0, 2).join(', '),
+      paginas: paginas || d.number_of_pages_median || 0, editora: (e.publisher || [])[0] || '', ano,
+      idioma: (e.language || []).includes('por') ? 'pt' : '', capa: capaId ? `https://covers.openlibrary.org/b/id/${capaId}-L.jpg` : '',
+    };
   }));
+  // Os mais completos primeiro (com autor e capa), sem perder a ordem de relevância entre eles
+  const nota = (l) => (l.autor ? 2 : 0) + (l.capa ? 1 : 0);
+  return livros.map((l, i) => ({ l, i })).sort((a, b) => nota(b.l) - nota(a.l) || a.i - b.i).map((x) => x.l);
 }
 
 // ---------- Cópia na planilha do Google Drive ----------
@@ -368,11 +396,12 @@ async function atender(request, env, responder) {
     return responder({ ok: true, url, agora });
   }
 
-  // ---------- Livros: Google Books (chave GOOGLE_BOOKS_KEY) com Open Library de reserva ----------
+  // ---------- Livros: Open Library (grátis); Google Books se existir a chave GOOGLE_BOOKS_KEY ----------
   if (metodo === 'GET' && pathname === '/livros/buscar') {
     const q = new URL(request.url).searchParams.get('q')?.trim().slice(0, 120);
     if (!q) return responder({ erro: 'Digite o nome do livro.' }, 400);
-    let livros = await buscarGoogleBooks(env, q).catch((e) => { console.warn('Google Books', e.message); return []; });
+    // Google Books só se um dia tiver a chave (sem ela o Google recusa); senão, direto no Open Library
+    let livros = env.GOOGLE_BOOKS_KEY ? await buscarGoogleBooks(env, q).catch((e) => { console.warn('Google Books', e.message); return []; }) : [];
     let fonte = 'google';
     if (!livros.length) {
       livros = await buscarOpenLibrary(q).catch((e) => { console.warn('Open Library', e.message); return []; });
