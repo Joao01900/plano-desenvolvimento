@@ -1,8 +1,15 @@
 // =====================================================
 // PLANILHA DO PLANO DE DESENVOLVIMENTO (Apps Script)
-// Recebe do servidor (Cloudflare) uma cópia de tudo e escreve
-// uma aba para cada coisa. Roda toda segunda-feira e quando você
+// Uma aba por mês ("2026-11 · Novembro") com o que você fez naquele mês.
+// O servidor (Cloudflare) manda tudo toda noite às 23:50 e quando você
 // aperta "Enviar para a planilha agora" no app.
+//
+// O que é reescrito a cada envio:
+//  - o mês atual (inteiro, com o quadro "Como está hoje" do lado);
+//  - o mês anterior, só a lista (colunas A a D), para pegar o que o
+//    celular sincronizou atrasado. O quadro do lado fica como estava
+//    na última noite do mês;
+//  - meses mais antigos só são criados se ainda não existirem.
 //
 // Segurança: o servidor manda uma senha longa junto. A planilha
 // guarda a PRIMEIRA senha que recebe e recusa qualquer outra.
@@ -17,8 +24,8 @@ function doPost(e) {
     if (!guardada) props.setProperty('SEGREDO', dados.segredo);
     else if (guardada !== dados.segredo) return resposta({ ok: false, erro: 'Senha errada.' });
 
-    escreverTudo(dados.registros || [], dados.geradoEm);
-    return resposta({ ok: true });
+    const meses = escreverMeses(dados.registros || []);
+    return resposta({ ok: true, meses: meses });
   } catch (erro) {
     return resposta({ ok: false, erro: String(erro) });
   }
@@ -29,114 +36,178 @@ function resposta(obj) {
 }
 
 // ---------- Ajudantes ----------
-const STATUS = {
-  item: { pendente: 'Pendente', desenvolvimento: 'Em desenvolvimento', concluido: 'Concluído' },
-  livro: { iniciar: 'A iniciar', lendo: 'Em leitura', terminado: 'Terminado' },
-  filme: { assistir: 'Quero assistir', assistido: 'Assistido' },
-  serie: { assistir: 'Quero assistir', assistindo: 'Assistindo', assistido: 'Assistida' },
-  jogo: { jogar: 'Quero jogar', jogando: 'Jogando', zerado: 'Zerado' },
-};
-const CATEGORIA = { projeto: 'Projeto', objetivo: 'Objetivo', ideia: 'Ideia' };
-function data(iso) { // "2026-11-29" -> data de verdade na planilha
-  if (!iso) return '';
-  const p = String(iso).split('-').map(Number);
-  return new Date(p[0], p[1] - 1, p[2]);
+const NOMES_MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const MATERIAS = { ingles: 'Inglês', psicologia: 'Psicologia', economia: 'Economia', financas: 'Finanças', administracao: 'Administração empresarial',
+  programacao: 'Programação e automação', dados: 'Análise de dados', ciber: 'Cibersegurança', comunicacao: 'Comunicação e liderança', estrategia: 'Estratégia' };
+const TOTAL_CONTEUDOS = 83; // conteúdos na grade de estudos do app
+const CATEGORIA = { projeto: 'projeto', objetivo: 'objetivo', ideia: 'ideia' };
+const CORES = { titulo: '#1f6f5c', cabecalho: '#e7f1ee', lado: '#fff7e6' };
+
+function fuso() { return Session.getScriptTimeZone() || 'America/Sao_Paulo'; }
+function diaDeMs(ms) { return ms ? Utilities.formatDate(new Date(ms), fuso(), 'yyyy-MM-dd') : ''; }
+function hojeTxt() { return Utilities.formatDate(new Date(), fuso(), 'yyyy-MM-dd'); }
+function data(iso) { const p = String(iso).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+function mesDe(iso) { return String(iso || '').slice(0, 7); }
+function nomeAba(mes) { return mes + ' · ' + NOMES_MES[Number(mes.slice(5, 7)) - 1]; }
+function mesAnterior(mes) {
+  const a = Number(mes.slice(0, 4)), m = Number(mes.slice(5, 7));
+  return m === 1 ? (a - 1) + '-12' : a + '-' + String(m - 1).padStart(2, '0');
 }
-function dataHora(ms) { return ms ? new Date(ms) : ''; }
+function estrelas(n) { return n ? ' ★ ' + String(n).replace('.', ',') : ''; }
 function pct(a, b) { return b ? Math.min(1, a / b) : 0; }
 
-function escreverAba(nome, cabecalho, linhas, formatos) {
-  const pl = SpreadsheetApp.getActiveSpreadsheet();
-  const aba = pl.getSheetByName(nome) || pl.insertSheet(nome);
-  aba.clear();
-  aba.getRange(1, 1, 1, cabecalho.length).setValues([cabecalho])
-    .setFontWeight('bold').setBackground('#1f6f5c').setFontColor('#ffffff');
-  if (linhas.length) aba.getRange(2, 1, linhas.length, cabecalho.length).setValues(linhas);
-  aba.setFrozenRows(1);
-  (formatos || []).forEach(function (f) {
-    if (linhas.length) aba.getRange(2, f[0], linhas.length, 1).setNumberFormat(f[1]);
+// ---------- O que aconteceu, com data ----------
+// Cada evento: { dia: 'AAAA-MM-DD', area, oque, detalhe, conta }
+function montarEventos(registros) {
+  const ev = [];
+  const porId = {};
+  registros.forEach(function (r) { porId[r.id] = r; });
+  const add = function (dia, area, oque, detalhe, conta) { if (dia) ev.push({ dia: dia, area: area, oque: oque, detalhe: detalhe || '', conta: conta || '' }); };
+
+  // Treino: um dia por linha, com os exercícios marcados
+  const treinoPorDia = {};
+  registros.filter(function (r) { return r.tipo === 'treino' && r.feitoEm; }).forEach(function (t) {
+    (treinoPorDia[t.feitoEm] = treinoPorDia[t.feitoEm] || []).push(t.texto);
   });
-  aba.autoResizeColumns(1, cabecalho.length);
-  return linhas.length;
+  Object.keys(treinoPorDia).forEach(function (dia) {
+    const lista = treinoPorDia[dia];
+    add(dia, 'Treino', lista.length + (lista.length === 1 ? ' exercício' : ' exercícios'), lista.join(', '), 'treino');
+  });
+
+  registros.forEach(function (r) {
+    if (r.tipo === 'estudo' && r.feitoEm && /^estudo-/.test(r.id)) {
+      const m = r.id.split('-')[1];
+      add(r.feitoEm, 'Estudo', MATERIAS[m] || m, r.texto, 'estudo');
+    } else if (r.tipo === 'livro') {
+      const nome = r.titulo + (r.autor ? ' (' + r.autor + ')' : '');
+      if (r.inicio) add(r.inicio, 'Leitura', 'Começou a ler', nome);
+      if (r.fim && r.status === 'terminado') add(r.fim, 'Leitura', 'Terminou', nome + estrelas(r.avaliacao), 'livro');
+    } else if (r.tipo === 'nota') {
+      const l = porId[r.livroId];
+      add(diaDeMs(r.criadoEm), 'Leitura', 'Anotação' + (l ? ' — ' + l.titulo : '') + (r.pagina ? ' (pág. ' + r.pagina + ')' : ''), r.texto, 'nota');
+    } else if (r.tipo === 'filme') {
+      if (r.status === 'assistido' && r.assistidoEm) add(r.assistidoEm, 'Filmes', 'Assistiu', r.titulo + (r.ano ? ' (' + r.ano + ')' : '') + estrelas(r.nota), 'filme');
+    } else if (r.tipo === 'serie') {
+      if (r.inicio) add(r.inicio, 'Séries', 'Começou a ver', r.titulo);
+      if (r.fim && r.status === 'assistido') add(r.fim, 'Séries', 'Terminou', r.titulo + estrelas(r.nota), 'serie');
+    } else if (r.tipo === 'jogo') {
+      if (r.inicio) add(r.inicio, 'Jogos', 'Começou a jogar', r.titulo);
+      if (r.fim && r.status === 'zerado') add(r.fim, 'Jogos', 'Zerou', r.titulo + (r.horas ? ' · ' + r.horas + ' h' : '') + estrelas(r.nota), 'jogo');
+    } else if (r.tipo === 'item') {
+      add(diaDeMs(r.criadoEm), 'Projetos', 'Novo ' + (CATEGORIA[r.categoria] || 'item'), r.titulo);
+      if (r.status === 'concluido') add(diaDeMs(r.atualizadoEm), 'Projetos', 'Concluiu', r.titulo, 'projeto');
+    }
+  });
+  return ev;
 }
 
-function escreverTudo(registros, geradoEm) {
-  const por = {};
-  registros.forEach(function (r) { (por[r.tipo] = por[r.tipo] || []).push(r); });
-  const lista = function (t) { return (por[t] || []).sort(function (a, b) { return (b.atualizadoEm || 0) - (a.atualizadoEm || 0); }); };
-  const contagem = {};
+// ---------- Como está hoje (só no mês atual) ----------
+function sequencia(registros, tipo) {
+  const dias = {};
+  registros.forEach(function (r) { if (r.tipo === tipo && r.feitoEm) dias[r.feitoEm] = true; });
+  const d = data(hojeTxt());
+  if (!dias[hojeTxt()]) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (dias[Utilities.formatDate(d, fuso(), 'yyyy-MM-dd')]) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function situacaoAtual(registros) {
+  const linhas = [];
+  const de = function (tipo) { return registros.filter(function (r) { return r.tipo === tipo; }); };
+  de('livro').filter(function (l) { return (l.status || 'lendo') === 'lendo'; }).forEach(function (l) {
+    const pag = l.totalPosicoes ? Math.round((l.posicao / l.totalPosicoes) * l.totalPaginas) : 0;
+    linhas.push(['Lendo', l.titulo, 'pág. ' + pag + ' de ' + (l.totalPaginas || '?') + ' (' + Math.round(pct(l.posicao, l.totalPosicoes) * 100) + '%)']);
+  });
+  de('serie').filter(function (s) { return s.status === 'assistindo'; }).forEach(function (s) {
+    const temps = String(s.temporadas || '').split(',').filter(String).map(function (t) { const p = t.split(':').map(Number); return { n: p[0], eps: p[1] }; });
+    const total = temps.reduce(function (a, t) { return a + t.eps; }, 0);
+    let vistos = 0;
+    temps.forEach(function (t) { if (t.n < s.temporada) vistos += t.eps; else if (t.n === s.temporada) vistos += Math.min(s.episodio, t.eps); });
+    linhas.push(['Assistindo', s.titulo, 'T' + (s.temporada || 1) + 'E' + (s.episodio || 0) + ' (' + Math.round(pct(vistos, total) * 100) + '%)']);
+  });
+  de('jogo').filter(function (j) { return j.status === 'jogando'; }).forEach(function (j) {
+    linhas.push(['Jogando', j.titulo, j.horas ? j.horas + ' h' : '']);
+  });
+  de('item').filter(function (i) { return i.status === 'desenvolvimento'; }).forEach(function (i) {
+    linhas.push(['Em desenvolvimento', i.titulo, CATEGORIA[i.categoria] || '']);
+  });
+  const estudados = de('estudo').filter(function (e) { return e.feitoEm && /^estudo-/.test(e.id); }).length;
+  linhas.push(['🔥 Treino', sequencia(registros, 'treino') + ' dia(s) seguidos', '']);
+  linhas.push(['🔥 Estudo', sequencia(registros, 'estudo') + ' dia(s) seguidos', '']);
+  linhas.push(['Grade de estudos', estudados + ' de ' + TOTAL_CONTEUDOS + ' conteúdos', Math.round(pct(estudados, TOTAL_CONTEUDOS) * 100) + '%']);
+  return linhas;
+}
 
-  contagem['Livros'] = escreverAba('Livros',
-    ['Livro', 'Autor', 'Status', 'Total de páginas', 'Total de posições', 'Posição atual', 'Página atual', '% lido', 'Avaliação', 'Começou', 'Terminou'],
-    lista('livro').map(function (l) {
-      const status = l.status || (l.lido ? 'terminado' : 'lendo');
-      const pag = l.totalPosicoes ? Math.round((l.posicao / l.totalPosicoes) * l.totalPaginas) : 0;
-      return [l.titulo, l.autor, STATUS.livro[status] || status, l.totalPaginas || '', l.totalPosicoes || '', l.posicao || 0, pag,
-        status === 'terminado' ? 1 : pct(l.posicao, l.totalPosicoes), l.avaliacao || '', data(l.inicio), data(l.fim)];
-    }), [[8, '0%'], [10, 'dd/mm/yyyy'], [11, 'dd/mm/yyyy']]);
-
-  const nomesLivros = {};
-  lista('livro').forEach(function (l) { nomesLivros[l.id] = l.titulo; });
-  contagem['Anotações'] = escreverAba('Anotações',
-    ['Livro', 'Página', 'Data', 'Anotação'],
-    lista('nota').map(function (n) { return [nomesLivros[n.livroId] || '(livro apagado)', n.pagina || '', dataHora(n.criadoEm), n.texto]; }),
-    [[3, 'dd/mm/yyyy']]);
-
-  contagem['Filmes'] = escreverAba('Filmes',
-    ['Filme', 'Ano', 'Diretor', 'Gêneros', 'Status', 'Nota', 'Assistido em'],
-    lista('filme').map(function (f) { return [f.titulo, f.ano || '', f.diretor, f.generos, STATUS.filme[f.status] || f.status, f.nota || '', data(f.assistidoEm)]; }),
-    [[7, 'dd/mm/yyyy']]);
-
-  contagem['Séries'] = escreverAba('Séries',
-    ['Série', 'Ano', 'Criador', 'Gêneros', 'Status', 'Temporadas', 'Episódios', 'Onde estou', '% visto', 'Nota', 'Começou', 'Terminou'],
-    lista('serie').map(function (x) {
-      const temps = (x.temporadas || '').split(',').filter(String).map(function (t) { const p = t.split(':').map(Number); return { n: p[0], eps: p[1] }; });
-      const total = temps.reduce(function (a, t) { return a + t.eps; }, 0);
-      let vistos = 0;
-      temps.forEach(function (t) { if (t.n < x.temporada) vistos += t.eps; else if (t.n === x.temporada) vistos += Math.min(x.episodio, t.eps); });
-      if (x.status === 'assistido') vistos = total;
-      return [x.titulo, x.ano || '', x.criador, x.generos, STATUS.serie[x.status] || x.status, temps.length, total,
-        x.temporada ? 'T' + x.temporada + ' E' + x.episodio : '', pct(vistos, total), x.nota || '', data(x.inicio), data(x.fim)];
-    }), [[9, '0%'], [11, 'dd/mm/yyyy'], [12, 'dd/mm/yyyy']]);
-
-  contagem['Jogos'] = escreverAba('Jogos',
-    ['Jogo', 'Ano', 'Desenvolvedora', 'Gêneros', 'Plataformas', 'Status', 'Horas', 'Nota', 'Começou', 'Zerou'],
-    lista('jogo').map(function (j) { return [j.titulo, j.ano || '', j.desenvolvedora, j.generos, j.plataformas, STATUS.jogo[j.status] || j.status, j.horas || 0, j.nota || '', data(j.inicio), data(j.fim)]; }),
-    [[9, 'dd/mm/yyyy'], [10, 'dd/mm/yyyy']]);
-
-  // Treino: cada ✓ vira uma linha (id = treino-AAAA-MM-DD-EX13)
-  contagem['Treinos feitos'] = escreverAba('Treinos feitos',
-    ['Data', 'Exercício', 'Código'],
-    lista('treino').filter(function (t) { return /^treino-\d{4}-\d{2}-\d{2}-/.test(t.id); })
-      .map(function (t) { return [data(t.feitoEm || t.id.slice(7, 17)), t.texto, t.id.slice(18)]; })
-      .sort(function (a, b) { return b[0] - a[0]; }), [[1, 'dd/mm/yyyy']]);
-
-  // Estudo: conteúdos marcados (id = estudo-<matéria>-<conteúdo>)
-  const MATERIAS = { ingles: 'Inglês', psicologia: 'Psicologia', economia: 'Economia', financas: 'Finanças', administracao: 'Administração empresarial',
-    programacao: 'Programação e automação', dados: 'Análise de dados', ciber: 'Cibersegurança', comunicacao: 'Comunicação e liderança', estrategia: 'Estratégia' };
-  contagem['Estudos feitos'] = escreverAba('Estudos feitos',
-    ['Data', 'Matéria', 'Conteúdo'],
-    lista('estudo').filter(function (t) { return /^estudo-/.test(t.id) && t.feitoEm; })
-      .map(function (t) { const m = t.id.split('-')[1]; return [data(t.feitoEm), MATERIAS[m] || m, t.texto]; })
-      .sort(function (a, b) { return b[0] - a[0]; }), [[1, 'dd/mm/yyyy']]);
-
-  contagem['Projetos e ideias'] = escreverAba('Projetos e ideias',
-    ['Título', 'Tipo', 'Status', 'Descrição', 'Atualizado'],
-    lista('item').map(function (i) { return [i.titulo, CATEGORIA[i.categoria] || i.categoria, STATUS.item[i.status] || i.status, i.descricao, dataHora(i.atualizadoEm)]; }),
-    [[5, 'dd/mm/yyyy hh:mm']]);
-
-  // Resumo na primeira aba
-  const linhas = [['Última cópia', geradoEm ? new Date(geradoEm) : new Date()]];
-  Object.keys(contagem).forEach(function (k) { linhas.push([k, contagem[k]]); });
-  escreverAba('Resumo', ['O quê', 'Quantidade'], linhas, []);
+// ---------- Escreve as abas ----------
+function escreverMeses(registros) {
   const pl = SpreadsheetApp.getActiveSpreadsheet();
-  const resumo = pl.getSheetByName('Resumo');
-  resumo.getRange(2, 2).setNumberFormat('dd/mm/yyyy hh:mm');
-  pl.setActiveSheet(resumo);
-  pl.moveActiveSheet(1);
-  // Tira a aba vazia que toda planilha nova tem
+  const eventos = montarEventos(registros);
+  const porMes = {};
+  eventos.forEach(function (e) { (porMes[mesDe(e.dia)] = porMes[mesDe(e.dia)] || []).push(e); });
+  const atual = mesDe(hojeTxt());
+  const anterior = mesAnterior(atual);
+  porMes[atual] = porMes[atual] || [];
+
+  const escritos = [];
+  Object.keys(porMes).sort().forEach(function (mes) {
+    const aba = pl.getSheetByName(nomeAba(mes));
+    if (mes === atual) {
+      const a = aba || pl.insertSheet(nomeAba(mes));
+      a.clear();
+      escreverLista(a, mes, porMes[mes]);
+      escreverSituacao(a, situacaoAtual(registros));
+      escritos.push(mes);
+    } else if (mes === anterior || !aba) {
+      const a = aba || pl.insertSheet(nomeAba(mes));
+      if (aba) a.getRange(1, 1, Math.max(a.getMaxRows(), 1), 4).clear(); // só a lista; o quadro do lado fica
+      escreverLista(a, mes, porMes[mes]);
+      escritos.push(mes);
+    }
+  });
+
+  // Mês mais recente primeiro; tira a aba vazia que toda planilha nova tem
+  const mesesAbas = pl.getSheets().map(function (s) { return s.getName(); }).filter(function (n) { return /^\d{4}-\d{2} · /.test(n); }).sort().reverse();
+  mesesAbas.forEach(function (n, i) { pl.setActiveSheet(pl.getSheetByName(n)); pl.moveActiveSheet(i + 1); });
   ['Página1', 'Sheet1', 'Planilha1'].forEach(function (n) {
     const a = pl.getSheetByName(n);
     if (a && pl.getSheets().length > 1 && a.getLastRow() === 0) pl.deleteSheet(a);
   });
+  if (mesesAbas.length) pl.setActiveSheet(pl.getSheetByName(mesesAbas[0]));
+  return escritos;
+}
+
+function escreverLista(aba, mes, eventos) {
+  eventos.sort(function (a, b) { return a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0; });
+  const conta = function (c) { return eventos.filter(function (e) { return e.conta === c; }).length; };
+  const resumo = [
+    ['Dias de treino', conta('treino')],
+    ['Conteúdos estudados', conta('estudo')],
+    ['Livros terminados', conta('livro')],
+    ['Anotações de leitura', conta('nota')],
+    ['Filmes assistidos', conta('filme')],
+    ['Séries terminadas', conta('serie')],
+    ['Jogos zerados', conta('jogo')],
+    ['Projetos concluídos', conta('projeto')],
+  ];
+  aba.getRange(1, 1, 1, 4).setValues([[NOMES_MES[Number(mes.slice(5, 7)) - 1] + ' de ' + mes.slice(0, 4), '', '', '']])
+    .setFontWeight('bold').setFontColor(CORES.titulo);
+  aba.getRange(3, 1, resumo.length, 2).setValues(resumo);
+  const inicio = 3 + resumo.length + 1;
+  aba.getRange(inicio, 1, 1, 4).setValues([['Data', 'Área', 'O quê', 'Detalhe']]).setFontWeight('bold').setBackground(CORES.cabecalho);
+  if (eventos.length) {
+    aba.getRange(inicio + 1, 1, eventos.length, 4)
+      .setValues(eventos.map(function (e) { return [data(e.dia), e.area, e.oque, e.detalhe]; }));
+    aba.getRange(inicio + 1, 1, eventos.length, 1).setNumberFormat('dd/mm/yyyy');
+  } else {
+    aba.getRange(inicio + 1, 1, 1, 4).setValues([['', 'Nada registrado ainda neste mês.', '', '']]);
+  }
+  aba.setFrozenRows(0);
+  aba.autoResizeColumns(1, 4);
+}
+
+function escreverSituacao(aba, linhas) {
+  const quando = Utilities.formatDate(new Date(), fuso(), "dd/MM 'às' HH:mm");
+  aba.getRange(1, 6, 1, 3).setValues([['Como está hoje (' + quando + ')', '', '']]).setFontWeight('bold').setFontColor(CORES.titulo);
+  if (linhas.length) aba.getRange(3, 6, linhas.length, 3).setValues(linhas).setBackground(CORES.lado);
+  aba.autoResizeColumns(6, 3);
 }
