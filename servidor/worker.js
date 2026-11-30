@@ -254,6 +254,100 @@ async function buscarOpenLibrary(q) {
   return livros.map((l, i) => ({ l, i })).sort((a, b) => nota(b.l) - nota(a.l) || a.i - b.i).map((x) => x.l);
 }
 
+// ---------- Corretor de busca ("você quis dizer…") ----------
+// Só entra quando a busca normal não acha nada. Pergunta a até 3 fontes grátis e sem chave
+// qual seria o jeito certo de escrever, e tenta de novo com a primeira que der resultado.
+const SEM_ACENTO = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const LIXO_SUGESTAO = /\s+(pdf|resumo|livro|filme|serie|série|trailer|elenco|dublado|legendado|download|gameplay|jogo|online|completo|epub|wiki|netflix|torrent|gratis|grátis)\b.*$/i;
+async function sugestoesDeEscrita(q) {
+  const achadas = [];
+  const juntar = (t) => {
+    if (!t) return;
+    const limpo = String(t).replace(LIXO_SUGESTAO, '').replace(/<[^>]+>/g, '').trim();
+    if (limpo && SEM_ACENTO(limpo) !== SEM_ACENTO(q) && !achadas.some((x) => SEM_ACENTO(x) === SEM_ACENTO(limpo))) achadas.push(limpo.slice(0, 100));
+  };
+  const tentar = async (f) => { try { await f(); } catch (e) { console.warn('corretor', e.message); } };
+  await tentar(async () => {
+    // Autocompletar do Google (o mesmo da barra de pesquisa)
+    const r = await fetch(`https://suggestqueries.google.com/complete/search?client=firefox&hl=pt-BR&ie=UTF-8&oe=UTF-8&q=${encodeURIComponent(q)}`);
+    if (r.ok) { const d = JSON.parse(await r.text()); (d[1] || []).slice(0, 3).forEach(juntar); }
+  });
+  for (const idioma of ['pt', 'en']) {
+    if (achadas.length >= 3) break;
+    await tentar(async () => {
+      const r = await fetch(`https://${idioma}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srinfo=suggestion&srlimit=1&format=json`,
+        { headers: { 'User-Agent': 'PlanoDeDesenvolvimento/1.0 (app pessoal)' } });
+      if (r.ok) juntar((await r.json()).query?.searchinfo?.suggestion);
+    });
+  }
+  return achadas;
+}
+async function comCorrecao(q, buscar) {
+  const itens = await buscar(q);
+  if (itens.length) return { itens };
+  for (const s of (await sugestoesDeEscrita(q)).slice(0, 3)) {
+    const outra = await buscar(s);
+    if (outra.length) return { itens: outra, corrigido: s };
+  }
+  return { itens: [] };
+}
+
+async function buscar_filmes(env, q) {
+  const lista = await tmdb(env, `/search/movie?query=${encodeURIComponent(q)}&language=pt-BR&include_adult=false`);
+  const top = (lista.results || []).slice(0, 6);
+  // Para cada filme, busca os detalhes (gêneros em português e o diretor)
+  const filmes = await Promise.all(top.map(async (f) => {
+    const d = await tmdb(env, `/movie/${f.id}?language=pt-BR&append_to_response=credits`).catch(() => null);
+    const diretores = (d?.credits?.crew || []).filter((c) => c.job === 'Director').map((c) => c.name);
+    return {
+      tmdb: f.id, titulo: f.title, original: f.original_title, ano: Number((f.release_date || '').slice(0, 4)) || 0,
+      generos: (d?.genres || []).map((g) => g.name).join(', '), diretor: [...new Set(diretores)].slice(0, 2).join(', '),
+      poster: f.poster_path || '',
+    };
+  }));
+  return filmes;
+}
+
+async function buscar_series(env, q) {
+  const lista = await tmdb(env, `/search/tv?query=${encodeURIComponent(q)}&language=pt-BR&include_adult=false`);
+  const top = (lista.results || []).slice(0, 6);
+  const series = await Promise.all(top.map(async (f) => {
+    const d = await tmdb(env, `/tv/${f.id}?language=pt-BR`).catch(() => null);
+    // Temporada 0 no TMDB são os "Especiais": fica de fora da conta
+    const temps = (d?.seasons || []).filter((t) => t.season_number > 0 && t.episode_count > 0)
+      .map((t) => `${t.season_number}:${t.episode_count}`).join(',');
+    return {
+      tmdb: f.id, titulo: f.name, original: f.original_name, ano: Number((f.first_air_date || '').slice(0, 4)) || 0,
+      generos: (d?.genres || []).map((g) => g.name).join(', '),
+      criador: (d?.created_by || []).map((c) => c.name).slice(0, 2).join(', '),
+      temporadas: temps, poster: f.poster_path || '',
+    };
+  }));
+  return series;
+}
+
+async function buscar_jogos(env, q) {
+  const lista = await rawg(env, `/games?search=${encodeURIComponent(q)}&page_size=6`);
+  const jogos = await Promise.all((lista.results || []).slice(0, 6).map(async (g) => {
+    const d = await rawg(env, `/games/${g.id}`).catch(() => null);
+    return {
+      rawg: g.id, titulo: g.name, ano: Number((g.released || '').slice(0, 4)) || 0,
+      generos: (g.genres || []).map((x) => GENEROS_PT[x.name] || x.name).join(', '),
+      plataformas: (g.platforms || []).map((x) => x.platform?.name).filter(Boolean).slice(0, 6).join(', '),
+      desenvolvedora: (d?.developers || []).map((x) => x.name).slice(0, 2).join(', '),
+      capa: g.background_image || '',
+    };
+  }));
+  return jogos;
+}
+
+// Google Books só se um dia tiver a chave (sem ela o Google recusa); senão, direto no Open Library
+async function buscar_livros(env, q) {
+  const doGoogle = env.GOOGLE_BOOKS_KEY ? await buscarGoogleBooks(env, q).catch((e) => { console.warn('Google Books', e.message); return []; }) : [];
+  if (doGoogle.length) return doGoogle;
+  return buscarOpenLibrary(q).catch((e) => { console.warn('Open Library', e.message); return []; });
+}
+
 // ---------- Cópia na planilha do Google Drive ----------
 // O servidor manda tudo para um Apps Script (que escreve na planilha).
 // O endereço do Apps Script fica no banco (config "backup_url").
@@ -323,60 +417,29 @@ async function atender(request, env, responder) {
     const q = new URL(request.url).searchParams.get('q')?.trim().slice(0, 100);
     if (!q) return responder({ erro: 'Digite o nome do filme.' }, 400);
     if (!env.TMDB_TOKEN) return responder({ erro: 'A chave do TMDB ainda não foi colocada no servidor.' }, 503);
-    const lista = await tmdb(env, `/search/movie?query=${encodeURIComponent(q)}&language=pt-BR&include_adult=false`);
-    const top = (lista.results || []).slice(0, 6);
-    // Para cada filme, busca os detalhes (gêneros em português e o diretor)
-    const filmes = await Promise.all(top.map(async (f) => {
-      const d = await tmdb(env, `/movie/${f.id}?language=pt-BR&append_to_response=credits`).catch(() => null);
-      const diretores = (d?.credits?.crew || []).filter((c) => c.job === 'Director').map((c) => c.name);
-      return {
-        tmdb: f.id, titulo: f.title, original: f.original_title, ano: Number((f.release_date || '').slice(0, 4)) || 0,
-        generos: (d?.genres || []).map((g) => g.name).join(', '), diretor: [...new Set(diretores)].slice(0, 2).join(', '),
-        poster: f.poster_path || '',
-      };
-    }));
-    return responder({ filmes });
+    const r = await comCorrecao(q, (x) => buscar_filmes(env, x));
+    return responder({ filmes: r.itens, corrigido: r.corrigido });
   }
+
   // ---------- Séries: busca no TMDB com temporadas e episódios de cada uma ----------
   if (metodo === 'GET' && pathname === '/series/buscar') {
     const q = new URL(request.url).searchParams.get('q')?.trim().slice(0, 100);
-    if (!q) return responder({ erro: 'Digite o nome da série.' }, 400);
+    if (!q) return responder({ erro: 'Digite o nome do série.' }, 400);
     if (!env.TMDB_TOKEN) return responder({ erro: 'A chave do TMDB ainda não foi colocada no servidor.' }, 503);
-    const lista = await tmdb(env, `/search/tv?query=${encodeURIComponent(q)}&language=pt-BR&include_adult=false`);
-    const top = (lista.results || []).slice(0, 6);
-    const series = await Promise.all(top.map(async (f) => {
-      const d = await tmdb(env, `/tv/${f.id}?language=pt-BR`).catch(() => null);
-      // Temporada 0 no TMDB são os "Especiais": fica de fora da conta
-      const temps = (d?.seasons || []).filter((t) => t.season_number > 0 && t.episode_count > 0)
-        .map((t) => `${t.season_number}:${t.episode_count}`).join(',');
-      return {
-        tmdb: f.id, titulo: f.name, original: f.original_name, ano: Number((f.first_air_date || '').slice(0, 4)) || 0,
-        generos: (d?.genres || []).map((g) => g.name).join(', '),
-        criador: (d?.created_by || []).map((c) => c.name).slice(0, 2).join(', '),
-        temporadas: temps, poster: f.poster_path || '',
-      };
-    }));
-    return responder({ series });
+    const r = await comCorrecao(q, (x) => buscar_series(env, x));
+    return responder({ series: r.itens, corrigido: r.corrigido });
   }
+
 
   // ---------- Jogos: busca no RAWG (chave no segredo RAWG_KEY) ----------
   if (metodo === 'GET' && pathname === '/jogos/buscar') {
     const q = new URL(request.url).searchParams.get('q')?.trim().slice(0, 100);
     if (!q) return responder({ erro: 'Digite o nome do jogo.' }, 400);
     if (!env.RAWG_KEY) return responder({ erro: 'A chave do RAWG ainda não foi colocada no servidor.' }, 503);
-    const lista = await rawg(env, `/games?search=${encodeURIComponent(q)}&page_size=6`);
-    const jogos = await Promise.all((lista.results || []).slice(0, 6).map(async (g) => {
-      const d = await rawg(env, `/games/${g.id}`).catch(() => null);
-      return {
-        rawg: g.id, titulo: g.name, ano: Number((g.released || '').slice(0, 4)) || 0,
-        generos: (g.genres || []).map((x) => GENEROS_PT[x.name] || x.name).join(', '),
-        plataformas: (g.platforms || []).map((x) => x.platform?.name).filter(Boolean).slice(0, 6).join(', '),
-        desenvolvedora: (d?.developers || []).map((x) => x.name).slice(0, 2).join(', '),
-        capa: g.background_image || '',
-      };
-    }));
-    return responder({ jogos });
+    const r = await comCorrecao(q, (x) => buscar_jogos(env, x));
+    return responder({ jogos: r.itens, corrigido: r.corrigido });
   }
+
   // Baixa a capa do jogo (do RAWG, já reduzida) e guarda
   if (metodo === 'POST' && pathname === '/jogos/capa') {
     const id = String(dados.id), capa = String(dados.capa || '');
@@ -400,14 +463,8 @@ async function atender(request, env, responder) {
   if (metodo === 'GET' && pathname === '/livros/buscar') {
     const q = new URL(request.url).searchParams.get('q')?.trim().slice(0, 120);
     if (!q) return responder({ erro: 'Digite o nome do livro.' }, 400);
-    // Google Books só se um dia tiver a chave (sem ela o Google recusa); senão, direto no Open Library
-    let livros = env.GOOGLE_BOOKS_KEY ? await buscarGoogleBooks(env, q).catch((e) => { console.warn('Google Books', e.message); return []; }) : [];
-    let fonte = 'google';
-    if (!livros.length) {
-      livros = await buscarOpenLibrary(q).catch((e) => { console.warn('Open Library', e.message); return []; });
-      fonte = 'openlibrary';
-    }
-    return responder({ livros, fonte });
+    const r = await comCorrecao(q, (x) => buscar_livros(env, x));
+    return responder({ livros: r.itens, corrigido: r.corrigido });
   }
   // Baixa a capa escolhida (Google Books ou Open Library) e guarda como capa do livro
   if (metodo === 'POST' && pathname === '/livros/capa') {
