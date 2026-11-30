@@ -183,6 +183,49 @@ async function rawg(env, caminho) {
   return r.json();
 }
 
+// ---------- Livros ----------
+// Google Books: bom com edições brasileiras (páginas da edição, editora, capa).
+// Sem a chave ainda funciona, mas divide a cota com o mundo todo (pode falhar).
+async function buscarGoogleBooks(env, q) {
+  const chave = (env.GOOGLE_BOOKS_KEY || '').trim();
+  const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=12&printType=books&country=BR${chave ? `&key=${encodeURIComponent(chave)}` : ''}`;
+  const r = await fetch(url, { headers: { accept: 'application/json' } });
+  if (!r.ok) throw new Error(`Google Books ${r.status}`);
+  const d = await r.json();
+  const vistos = new Set();
+  const livros = [];
+  for (const it of d.items || []) {
+    const v = it.volumeInfo || {};
+    if (!v.title) continue;
+    const titulo = v.title; // sem o subtítulo: fica comprido demais nos cartões
+    const autor = (v.authors || []).slice(0, 2).join(', ');
+    const chaveDup = `${titulo}|${autor}|${v.pageCount || 0}`.toLowerCase();
+    if (vistos.has(chaveDup)) continue;
+    vistos.add(chaveDup);
+    let capa = v.imageLinks?.thumbnail || v.imageLinks?.smallThumbnail || '';
+    if (capa) capa = capa.replace(/^http:/, 'https:').replace('&edge=curl', '');
+    livros.push({
+      titulo: titulo.slice(0, 200), autor, paginas: Number(v.pageCount) || 0, editora: v.publisher || '',
+      ano: Number(String(v.publishedDate || '').slice(0, 4)) || 0, idioma: v.language || '', capa,
+    });
+  }
+  // Edições em português e com número de páginas primeiro
+  livros.sort((a, b) => (b.idioma === 'pt') - (a.idioma === 'pt') || Boolean(b.paginas) - Boolean(a.paginas));
+  return livros.slice(0, 8);
+}
+// Open Library: reserva, sem chave. As páginas são a média das edições.
+async function buscarOpenLibrary(q) {
+  const r = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=8&fields=title,author_name,number_of_pages_median,first_publish_year,cover_i,publisher`,
+    { headers: { 'User-Agent': 'PlanoDeDesenvolvimento/1.0 (app pessoal)' } });
+  if (!r.ok) throw new Error(`Open Library ${r.status}`);
+  const d = await r.json();
+  return (d.docs || []).map((x) => ({
+    titulo: String(x.title || '').slice(0, 200), autor: (x.author_name || []).slice(0, 2).join(', '),
+    paginas: x.number_of_pages_median || 0, editora: (x.publisher || [])[0] || '', ano: x.first_publish_year || 0, idioma: '',
+    capa: x.cover_i ? `https://covers.openlibrary.org/b/id/${x.cover_i}-L.jpg` : '',
+  }));
+}
+
 // ---------- Cópia na planilha do Google Drive ----------
 // O servidor manda tudo para um Apps Script (que escreve na planilha).
 // O endereço do Apps Script fica no banco (config "backup_url").
@@ -317,6 +360,41 @@ async function atender(request, env, responder) {
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const ct = img.headers.get('content-type') || '';
+    const tipo = ct.includes('png') ? 'png' : ct.includes('webp') ? 'webp' : 'jpeg';
+    const url = `data:image/${tipo};base64,${btoa(bin)}`;
+    const agora = Date.now();
+    await db.prepare(`INSERT INTO imagens (id, url, atualizado, versao) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET url = excluded.url, atualizado = excluded.atualizado, versao = excluded.versao`)
+      .bind(id, url, agora, agora).run();
+    return responder({ ok: true, url, agora });
+  }
+
+  // ---------- Livros: Google Books (chave GOOGLE_BOOKS_KEY) com Open Library de reserva ----------
+  if (metodo === 'GET' && pathname === '/livros/buscar') {
+    const q = new URL(request.url).searchParams.get('q')?.trim().slice(0, 120);
+    if (!q) return responder({ erro: 'Digite o nome do livro.' }, 400);
+    let livros = await buscarGoogleBooks(env, q).catch((e) => { console.warn('Google Books', e.message); return []; });
+    let fonte = 'google';
+    if (!livros.length) {
+      livros = await buscarOpenLibrary(q).catch((e) => { console.warn('Open Library', e.message); return []; });
+      fonte = 'openlibrary';
+    }
+    return responder({ livros, fonte });
+  }
+  // Baixa a capa escolhida (Google Books ou Open Library) e guarda como capa do livro
+  if (metodo === 'POST' && pathname === '/livros/capa') {
+    const id = String(dados.id), capa = String(dados.capa || '');
+    let u;
+    try { u = new URL(capa); } catch { return responder({ erro: 'Capa inválida.' }, 400); }
+    const permitido = u.protocol === 'https:' && ['books.google.com', 'books.googleusercontent.com', 'covers.openlibrary.org'].includes(u.hostname);
+    if (!IMAGEM_CAPA.test(id) || !permitido || capa.length > 500) return responder({ erro: 'Capa inválida.' }, 400);
+    const img = await fetch(capa, { redirect: 'follow' });
+    const ct = img.headers.get('content-type') || '';
+    if (!img.ok || !ct.startsWith('image/')) return responder({ erro: 'Não consegui baixar a capa.' }, 502);
+    const bytes = new Uint8Array(await img.arrayBuffer());
+    if (bytes.length < 1500) return responder({ erro: 'Esse livro não tem capa disponível.' }, 404);
+    if (bytes.length > 1_000_000) return responder({ erro: 'Capa grande demais.' }, 400);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const tipo = ct.includes('png') ? 'png' : ct.includes('webp') ? 'webp' : 'jpeg';
     const url = `data:image/${tipo};base64,${btoa(bin)}`;
     const agora = Date.now();
