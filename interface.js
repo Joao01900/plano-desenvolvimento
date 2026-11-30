@@ -410,7 +410,10 @@
     $(l ? 'livro-titulo' : 'livro-busca').focus();
   }
 
-  // ---------- Buscar livro (servidor: Google Books, com Open Library de reserva) ----------
+  // Quando o servidor corrigiu a escrita, avisa o que foi buscado no lugar
+  const corrigido = (r, texto) => (r.corrigido ? `Não achei do jeito que foi escrito. Mostrando resultados para “${r.corrigido}”. ${texto}` : texto);
+
+  // ---------- Buscar livro (servidor: Open Library; Google Books se tiver chave) ----------
   let capaLivro = '';
   async function buscarLivro() {
     const q = $('livro-busca').value.trim();
@@ -421,7 +424,7 @@
     try {
       const r = await Conta.pedir(`/livros/buscar?q=${encodeURIComponent(q)}`);
       if (!r.livros.length) { aviso($('aviso-busca-livro'), 'Não achei. Tente só o nome do livro, nome + autor, ou o ISBN (fica na página do livro na Amazon).', true); return; }
-      aviso($('aviso-busca-livro'), 'Toque no livro certo. Confira as páginas: se for de outra edição, é só corrigir.');
+      aviso($('aviso-busca-livro'), corrigido(r, 'Toque no livro certo. Confira as páginas: se for de outra edição, é só corrigir.'));
       for (const x of r.livros) {
         const b = document.createElement('button');
         b.type = 'button';
@@ -668,7 +671,7 @@
     try {
       const r = await Conta.pedir(`/filmes/buscar?q=${encodeURIComponent(q)}`);
       if (!r.filmes.length) { aviso($('aviso-busca-filme'), 'Não achei. Tente outro nome (ou o nome original em inglês).', true); return; }
-      aviso($('aviso-busca-filme'), 'Toque no filme certo.');
+      aviso($('aviso-busca-filme'), corrigido(r, 'Toque no filme certo.'));
       for (const f of r.filmes) {
         const b = document.createElement('button');
         b.type = 'button';
@@ -878,7 +881,7 @@
     try {
       const r = await Conta.pedir(`/jogos/buscar?q=${encodeURIComponent(q)}`);
       if (!r.jogos.length) { aviso($('aviso-busca-jogo'), 'Não achei. Tente o nome em inglês ou mais curto.', true); return; }
-      aviso($('aviso-busca-jogo'), 'Toque no jogo certo.');
+      aviso($('aviso-busca-jogo'), corrigido(r, 'Toque no jogo certo.'));
       for (const g of r.jogos) {
         const b = document.createElement('button');
         b.type = 'button';
@@ -1158,7 +1161,7 @@
     try {
       const r = await Conta.pedir(`/series/buscar?q=${encodeURIComponent(q)}`);
       if (!r.series.length) { aviso($('aviso-busca-serie'), 'Não achei. Tente outro nome (ou o nome original em inglês).', true); return; }
-      aviso($('aviso-busca-serie'), 'Toque na série certa.');
+      aviso($('aviso-busca-serie'), corrigido(r, 'Toque na série certa.'));
       for (const f of r.series) {
         const b = document.createElement('button');
         b.type = 'button';
