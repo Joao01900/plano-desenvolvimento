@@ -420,10 +420,8 @@
     aviso($('aviso-busca-livro'), 'Procurando…');
     try {
       const r = await Conta.pedir(`/livros/buscar?q=${encodeURIComponent(q)}`);
-      if (!r.livros.length) { aviso($('aviso-busca-livro'), 'Não achei. Tente só o nome do livro, ou nome + autor.', true); return; }
-      aviso($('aviso-busca-livro'), r.fonte === 'openlibrary'
-        ? 'Toque no livro certo. (Veio da busca reserva: confira o número de páginas da sua edição.)'
-        : 'Toque no livro certo.');
+      if (!r.livros.length) { aviso($('aviso-busca-livro'), 'Não achei. Tente só o nome do livro, nome + autor, ou o ISBN (fica na página do livro na Amazon).', true); return; }
+      aviso($('aviso-busca-livro'), 'Toque no livro certo. Confira as páginas: se for de outra edição, é só corrigir.');
       for (const x of r.livros) {
         const b = document.createElement('button');
         b.type = 'button';
