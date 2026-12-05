@@ -24,7 +24,10 @@ function doPost(e) {
     if (!guardada) props.setProperty('SEGREDO', dados.segredo);
     else if (guardada !== dados.segredo) return resposta({ ok: false, erro: 'Senha errada.' });
 
+    if (dados.acao === 'foto') return resposta(salvarFoto(dados));
+
     const meses = escreverMeses(dados.registros || []);
+    escreverAlimentacao(dados.registros || []);
     return resposta({ ok: true, meses: meses });
   } catch (erro) {
     return resposta({ ok: false, erro: String(erro) });
@@ -93,6 +96,10 @@ function montarEventos(registros) {
     } else if (r.tipo === 'jogo') {
       if (r.inicio) add(r.inicio, 'Jogos', 'Começou a jogar', r.titulo);
       if (r.fim && r.status === 'zerado') add(r.fim, 'Jogos', 'Zerou', r.titulo + (r.horas ? ' · ' + r.horas + ' h' : '') + estrelas(r.nota), 'jogo');
+    } else if (r.tipo === 'alimentacao' && r.feitoEm) {
+      add(r.feitoEm, 'Alimentação', 'Todas as refeições registradas', '', 'alimentacao');
+    } else if (r.tipo === 'leitura' && r.feitoEm) {
+      ev.push({ dia: r.feitoEm, area: '', oque: '', detalhe: '', conta: 'leitura', oculto: true });
     } else if (r.tipo === 'item') {
       add(diaDeMs(r.criadoEm), 'Projetos', 'Novo ' + (CATEGORIA[r.categoria] || 'item'), r.titulo);
       if (r.status === 'concluido') add(diaDeMs(r.atualizadoEm), 'Projetos', 'Concluiu', r.titulo, 'projeto');
@@ -134,6 +141,8 @@ function situacaoAtual(registros) {
   const estudados = de('estudo').filter(function (e) { return e.feitoEm && /^estudo-/.test(e.id); }).length;
   linhas.push(['🔥 Treino', sequencia(registros, 'treino') + ' dia(s) seguidos', '']);
   linhas.push(['🔥 Estudo', sequencia(registros, 'estudo') + ' dia(s) seguidos', '']);
+  linhas.push(['🔥 Alimentação', sequencia(registros, 'alimentacao') + ' dia(s) seguidos', '']);
+  linhas.push(['🔥 Leitura', sequencia(registros, 'leitura') + ' dia(s) seguidos', '']);
   linhas.push(['Grade de estudos', estudados + ' de ' + TOTAL_CONTEUDOS + ' conteúdos', Math.round(pct(estudados, TOTAL_CONTEUDOS) * 100) + '%']);
   return linhas;
 }
@@ -188,16 +197,19 @@ function escreverLista(aba, mes, eventos) {
     ['Séries terminadas', conta('serie')],
     ['Jogos zerados', conta('jogo')],
     ['Projetos concluídos', conta('projeto')],
+    ['Dias com alimentação toda registrada', conta('alimentacao')],
+    ['Dias de leitura', conta('leitura')],
   ];
   aba.getRange(1, 1, 1, 4).setValues([[NOMES_MES[Number(mes.slice(5, 7)) - 1] + ' de ' + mes.slice(0, 4), '', '', '']])
     .setFontWeight('bold').setFontColor(CORES.titulo);
   aba.getRange(3, 1, resumo.length, 2).setValues(resumo);
   const inicio = 3 + resumo.length + 1;
   aba.getRange(inicio, 1, 1, 4).setValues([['Data', 'Área', 'O quê', 'Detalhe']]).setFontWeight('bold').setBackground(CORES.cabecalho);
-  if (eventos.length) {
-    aba.getRange(inicio + 1, 1, eventos.length, 4)
-      .setValues(eventos.map(function (e) { return [data(e.dia), e.area, e.oque, e.detalhe]; }));
-    aba.getRange(inicio + 1, 1, eventos.length, 1).setNumberFormat('dd/mm/yyyy');
+  const visiveis = eventos.filter(function (e) { return !e.oculto; });
+  if (visiveis.length) {
+    aba.getRange(inicio + 1, 1, visiveis.length, 4)
+      .setValues(visiveis.map(function (e) { return [data(e.dia), e.area, e.oque, e.detalhe]; }));
+    aba.getRange(inicio + 1, 1, visiveis.length, 1).setNumberFormat('dd/mm/yyyy');
   } else {
     aba.getRange(inicio + 1, 1, 1, 4).setValues([['', 'Nada registrado ainda neste mês.', '', '']]);
   }
@@ -210,4 +222,50 @@ function escreverSituacao(aba, linhas) {
   aba.getRange(1, 6, 1, 3).setValues([['Como está hoje (' + quando + ')', '', '']]).setFontWeight('bold').setFontColor(CORES.titulo);
   if (linhas.length) aba.getRange(3, 6, linhas.length, 3).setValues(linhas).setBackground(CORES.lado);
   aba.autoResizeColumns(6, 3);
+}
+
+// ---------- Fotos da alimentação: pasta no Drive, uma subpasta por mês ----------
+function pastaFotos(mes) {
+  const props = PropertiesService.getScriptProperties();
+  let raiz = null;
+  const idRaiz = props.getProperty('PASTA_FOTOS');
+  if (idRaiz) { try { raiz = DriveApp.getFolderById(idRaiz); } catch (e) { raiz = null; } }
+  if (!raiz) {
+    raiz = DriveApp.createFolder('Plano — Fotos da alimentação');
+    props.setProperty('PASTA_FOTOS', raiz.getId());
+  }
+  const sub = raiz.getFoldersByName(mes);
+  return sub.hasNext() ? sub.next() : raiz.createFolder(mes);
+}
+function salvarFoto(d) {
+  if (!d.dados || !/^\d{4}-\d{2}$/.test(d.pasta || '')) return { ok: false, erro: 'Foto sem dados.' };
+  const blob = Utilities.newBlob(Utilities.base64Decode(d.dados), 'image/jpeg', String(d.nome || 'foto.jpg').slice(0, 150));
+  const arquivo = pastaFotos(d.pasta).createFile(blob);
+  return { ok: true, url: arquivo.getUrl() };
+}
+
+// ---------- Aba "Alimentação": tudo o que comeu (ou não), com peso e foto ----------
+const NOMES_REFEICAO = { cafe: 'Café da manhã', 'lanche-manha': 'Lanche da manhã', almoco: 'Almoço', 'lanche-tarde': 'Lanche da tarde', jantar: 'Jantar', ceia: 'Ceia' };
+const ORDEM_REFEICAO = ['cafe', 'lanche-manha', 'almoco', 'lanche-tarde', 'jantar', 'ceia'];
+const SITUACAO = { comeu: 'Comeu', substituiu: 'Substituiu', nao: 'Não comeu' };
+function escreverAlimentacao(registros) {
+  const comidas = registros.filter(function (r) { return r.tipo === 'comida' && r.dia; });
+  const ordem = function (c) { const i = ORDEM_REFEICAO.indexOf(c.refeicao); return i < 0 ? 99 : i; };
+  comidas.sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : ordem(a) - ordem(b) || (a.criadoEm || 0) - (b.criadoEm || 0); });
+  const planejadoNome = function (c) { return c.planejadoNome || (c.planejado ? String(c.planejado).split('--').pop().replace(/-/g, ' ') : ''); };
+  const linhas = comidas.map(function (c) {
+    return [data(c.dia), NOMES_REFEICAO[c.refeicao] || c.refeicao, planejadoNome(c), c.situacao === 'nao' ? '' : c.nome,
+      c.peso || '', SITUACAO[c.situacao] || c.situacao, c.foto || (c.situacao === 'nao' ? '' : 'sem foto')];
+  });
+  const pl = SpreadsheetApp.getActiveSpreadsheet();
+  const aba = pl.getSheetByName('Alimentação') || pl.insertSheet('Alimentação');
+  aba.clear();
+  aba.getRange(1, 1, 1, 7).setValues([['Data', 'Refeição', 'Era para comer', 'O que comeu', 'Peso (g)', 'Situação', 'Foto']])
+    .setFontWeight('bold').setBackground(CORES.cabecalho);
+  if (linhas.length) {
+    aba.getRange(2, 1, linhas.length, 7).setValues(linhas);
+    aba.getRange(2, 1, linhas.length, 1).setNumberFormat('dd/mm/yyyy');
+  }
+  aba.setFrozenRows(1);
+  aba.autoResizeColumns(1, 7);
 }
