@@ -10,7 +10,7 @@
 const ORIGENS = ['https://joao01900.github.io'];
 const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota', 'filme', 'serie', 'jogo', 'leitura', 'comida', 'alimentacao'];
 const IMAGENS = ['treino', 'estudo', 'alimentacao', 'leitura', 'filmes', 'jogos'];            // banners
-const IMAGEM_EXERCICIO = /^(ex|tb)-EX\d{2}$/;      // imagens dos exercícios (tb-EX13 = Treinamento Barou 90 dias; ex- = plano antigo)
+const IMAGEM_EXERCICIO = /^((ex|tb)-EX|al-AL)\d{2}$/; // imagens dos exercícios (tb-EX13 = Treinamento Barou; ex- = plano antigo) e das receitas (al-AL21)
 const IMAGEM_CAPA = /^capa-[A-Za-z0-9]{4,40}$/;     // capas dos livros (capa-<id do livro>)
 const LIMITE_LOTE = 300;               // registros recebidos por pedido (o app manda em lotes de 250)
 const LIMITE_PAGINA = 1000;            // registros devolvidos por página
