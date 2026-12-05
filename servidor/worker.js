@@ -78,6 +78,7 @@ function limpar(r) {
     const status = ['iniciar', 'lendo', 'terminado'].includes(r.status) ? r.status : (r.lido ? 'terminado' : 'lendo');
     return {
       ...base, titulo: texto(r.titulo, 200), autor: texto(r.autor, 200), status,
+      formato: r.formato === 'fisico' ? 'fisico' : 'kindle', // físico: posição = página
       totalPaginas: inteiro(r.totalPaginas), totalPosicoes: inteiro(r.totalPosicoes), posicao: inteiro(r.posicao),
       avaliacao: Math.max(0, Math.min(5, Math.round((Number(r.avaliacao) || 0) * 10) / 10)),
       inicio: data(r.inicio), fim: data(r.fim),
