@@ -12,6 +12,7 @@
   const DIA = {
     treino: { titulo: 'Treino do dia', vazio: 'Nenhum exercício ainda. Adicione o primeiro aqui embaixo.', placeholder: 'Ex.: Supino 4x10' },
     estudo: { titulo: 'Estudo do dia', vazio: 'Nada para estudar ainda. Adicione aqui embaixo.', placeholder: 'Ex.: 1 aula de Python' },
+    alimentacao: { titulo: 'Alimentação do dia', vazio: 'Nenhuma refeição na lista. Adicione aqui embaixo.', placeholder: 'Ex.: Lanche depois do treino' },
   };
   // Troca de imagem só no PC: tela grande e mouse (não touch)
   const ehPC = () => matchMedia('(hover: hover) and (pointer: fine)').matches && innerWidth >= 900;
@@ -71,10 +72,14 @@
       return `${hoje.dia} · ${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)} — ${geral.feitos} de ${geral.total} conteúdos`;
     }
     const { feitos, total } = Dados.progresso(tipo);
+    if (tipo === 'alimentacao') {
+      return feitos === total ? 'Todas as refeições de hoje registradas ✓' : `${feitos} de ${total} refeições registradas hoje`;
+    }
     const antes = tipo === 'treino' ? `${TreinoPlano.doDia().dia} · ${TreinoPlano.doDia().nome} — ` : '';
+    const depois = tipo === 'treino' ? ` · ${Math.min(Dados.treinosDaFase(), TreinoPlano.META)}/${TreinoPlano.META} treinos` : '';
     if (!total) return 'Toque para montar';
-    if (feitos === total) return `${antes}Tudo feito hoje ✓`;
-    return `${antes}${feitos} de ${total} feitos`;
+    if (feitos === total) return `${antes}Tudo feito hoje ✓${depois}`;
+    return `${antes}${feitos} de ${total} feitos${depois}`;
   }
 
   // "hoje", "ontem", "há 3 dias", "há 2 semanas"...
@@ -130,16 +135,18 @@
   }
 
   function desenharSequencias() {
-    for (const tipo of ['treino', 'estudo']) {
+    for (const tipo of ['treino', 'estudo', 'alimentacao', 'leitura']) {
       const { dias, fezHoje } = Dados.sequencia(tipo);
       const el = $(`seq-${tipo}`);
       el.querySelector('.seq-num').textContent = dias;
       el.classList.toggle('ativa', fezHoje);
       el.classList.toggle('zerada', dias === 0);
-      const nome = tipo === 'treino' ? 'treino' : 'estudo';
-      el.title = dias === 0 ? `Marque 1 item de ${nome} hoje para começar a sequência`
+      const nome = tipo;
+      const acao = tipo === 'leitura' ? 'Atualize a página de um livro (ou anote algo)'
+        : tipo === 'alimentacao' ? 'Registre todas as refeições' : `Marque 1 item de ${nome}`;
+      el.title = dias === 0 ? `${acao} hoje para começar a sequência`
         : fezHoje ? `${dias} dia(s) seguidos de ${nome}. Hoje já contou.`
-        : `${dias} dia(s) seguidos de ${nome}. Marque 1 item hoje para não perder.`;
+        : `${dias} dia(s) seguidos de ${nome}. ${acao} hoje para não perder.`;
     }
   }
 
@@ -147,11 +154,13 @@
     desenharSequencias();
     pintarBanner($('banner-treino'), 'treino');
     pintarBanner($('banner-estudo'), 'estudo');
+    pintarBanner($('banner-alimentacao'), 'alimentacao');
     pintarBanner($('banner-leitura'), 'leitura');
     pintarBanner($('banner-filmes'), 'filmes');
     pintarBanner($('banner-jogos'), 'jogos');
     $('progresso-treino').textContent = textoProgresso('treino');
     $('progresso-estudo').textContent = textoProgresso('estudo');
+    $('progresso-alimentacao').textContent = textoProgresso('alimentacao');
     // Leitura, Filmes e Jogos: o último que você mexeu aparece em destaque no banner,
     // e a linha de baixo vira um resumo da área.
     for (const area of ['leitura', 'filmes', 'jogos']) desenharUltimo(area);
@@ -210,6 +219,7 @@
   document.querySelectorAll('#tela-inicio .aba').forEach((a) => a.addEventListener('click', () => { abaAtual = a.dataset.status; desenharInicio(); }));
   $('banner-treino').addEventListener('click', () => abrirDia('treino'));
   $('banner-estudo').addEventListener('click', () => abrirDia('estudo'));
+  $('banner-alimentacao').addEventListener('click', () => { formComida = null; abrirDia('alimentacao'); });
   $('btn-config').addEventListener('click', abrirConfig);
   $('banner-leitura').addEventListener('click', () => { abaLeitura = 'lendo'; modoLeitura = 'lista'; desenharLeitura(); abrir('leitura'); });
 
@@ -263,12 +273,16 @@
     meio.append(nome);
     if (l.autor) { const a = document.createElement('span'); a.className = 'suave pequeno'; a.textContent = l.autor; meio.append(a); }
     if (l.avaliacao) { const av = document.createElement('span'); av.className = 'avaliacao'; av.textContent = `${String(l.avaliacao).replace('.', ',')}/5`; meio.append(av); }
-    meio.append(
-      linhaInfo('Total de páginas', l.totalPaginas || '—'),
-      linhaInfo('Total de posições', l.totalPosicoes || '—'),
-      linhaInfo('Posição atual', l.posicao),
-      linhaInfo('Página atual', Dados.paginaAtual(l)),
-    );
+    if (Dados.ehFisico(l)) {
+      meio.append(linhaInfo('Formato', 'Físico'), linhaInfo('Total de páginas', l.totalPaginas || '—'), linhaInfo('Página atual', Dados.paginaAtual(l)));
+    } else {
+      meio.append(
+        linhaInfo('Total de páginas', l.totalPaginas || '—'),
+        linhaInfo('Total de posições', l.totalPosicoes || '—'),
+        linhaInfo('Posição atual', l.posicao),
+        linhaInfo('Página atual', Dados.paginaAtual(l)),
+      );
+    }
     const lado = document.createElement('div');
     lado.className = 'lado-livro';
     const dias = document.createElement('span');
@@ -322,7 +336,10 @@
     const box = $('cartao-detalhe');
     box.innerHTML = '';
     box.append(cartaoLivro(l));
-    if (document.activeElement !== $('livro-posicao')) $('livro-posicao').value = l.posicao;
+    // Físico: só "Página". Kindle: "Posição" e "Página" lado a lado (mexer em um ajusta o outro)
+    $('rotulo-posicao-det').hidden = Dados.ehFisico(l);
+    const editando = [$('livro-posicao'), $('livro-pagina-det')].includes(document.activeElement);
+    if (!editando) { $('livro-posicao').value = l.posicao; $('livro-pagina-det').value = Dados.paginaAtual(l); }
     marcarSegmento('seg-status-livro', Dados.statusLivro(l));
     $('btn-capa').hidden = !ehPC(); // capa: só no PC, igual às outras imagens
     $('btn-buscar-capa').hidden = !ehPC();
@@ -367,18 +384,35 @@
   function salvarPosicao() {
     const l = Dados.obter(livroAberto);
     if (!l) return;
-    let p = Math.max(0, Math.floor(Number($('livro-posicao').value) || 0));
+    const pagina = Math.max(0, Math.floor(Number($('livro-pagina-det').value) || 0));
+    let p = Dados.ehFisico(l)
+      ? Math.min(pagina, l.totalPaginas || pagina) // físico: a posição é a própria página
+      : Math.max(0, Math.floor(Number($('livro-posicao').value) || 0));
     if (l.totalPosicoes) p = Math.min(p, l.totalPosicoes);
+    if (p !== l.posicao) Dados.marcarLeitura(l.titulo); // avançou (ou voltou) no livro: conta como dia de leitura
     let atualizado = { ...l, posicao: p };
     if (Dados.statusLivro(l) === 'iniciar' && p > 0) { Dados.salvar(atualizado); Dados.mudarStatusLivro(l.id, 'lendo'); }
     else Dados.salvar(atualizado);
     const novo = Dados.obter(l.id);
     aviso($('aviso-posicao'), `Página ${Dados.paginaAtual(novo)} de ${novo.totalPaginas} · ${Dados.porcentagem(novo)}%`);
     $('livro-posicao').blur();
+    $('livro-pagina-det').blur();
     desenharDetalheLivro();
   }
   $('btn-salvar-posicao').addEventListener('click', salvarPosicao);
   $('livro-posicao').addEventListener('keydown', (e) => { if (e.key === 'Enter') salvarPosicao(); });
+  $('livro-pagina-det').addEventListener('keydown', (e) => { if (e.key === 'Enter') salvarPosicao(); });
+  // Kindle: digitou a posição → mostra a página; digitou a página → calcula a posição
+  $('livro-posicao').addEventListener('input', () => {
+    const l = Dados.obter(livroAberto);
+    if (!l || Dados.ehFisico(l)) return;
+    $('livro-pagina-det').value = Dados.paginaAtual({ ...l, posicao: Math.max(0, Number($('livro-posicao').value) || 0) });
+  });
+  $('livro-pagina-det').addEventListener('input', () => {
+    const l = Dados.obter(livroAberto);
+    if (!l || Dados.ehFisico(l)) return;
+    $('livro-posicao').value = Dados.posicaoDaPagina(l, Math.max(0, Number($('livro-pagina-det').value) || 0));
+  });
 
   $('seg-status-livro').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -394,8 +428,11 @@
     $('livro-titulo').value = l ? l.titulo : '';
     $('livro-autor').value = l ? l.autor : '';
     $('livro-paginas').value = l && l.totalPaginas ? l.totalPaginas : '';
-    $('livro-posicoes').value = l && l.totalPosicoes ? l.totalPosicoes : '';
-    $('livro-posicao-inicial').value = l ? l.posicao : 0;
+    formatoForm = l && Dados.ehFisico(l) ? 'fisico' : 'kindle';
+    $('livro-posicoes').value = l && l.totalPosicoes && formatoForm === 'kindle' ? l.totalPosicoes : '';
+    $('livro-posicao-inicial').value = l ? l.posicao : 0; // no físico, a posição guardada já é a página
+    $('livro-posicao-inicial').dataset.unidade = formatoForm === 'fisico' ? 'pagina' : 'posicao';
+    pintarFormato();
     $('livro-avaliacao').value = l && l.avaliacao ? l.avaliacao : '';
     $('livro-status').value = l ? Dados.statusLivro(l) : abaLeitura;
     $('rotulo-status-novo').hidden = Boolean(l);
@@ -412,6 +449,33 @@
 
   // Quando o servidor corrigiu a escrita, avisa o que foi buscado no lugar
   const corrigido = (r, texto) => (r.corrigido ? `Não achei do jeito que foi escrito. Mostrando resultados para “${r.corrigido}”. ${texto}` : texto);
+
+  // ---------- Formato do livro no formulário: Kindle (posições) ou Físico (páginas) ----------
+  let formatoForm = 'kindle';
+  function pintarFormato() {
+    const fisico = formatoForm === 'fisico';
+    marcarSegmento('seg-formato-livro', formatoForm);
+    $('rotulo-posicoes').hidden = fisico;
+    $('dica-busca-kindle').hidden = fisico;
+    const pagina = $('livro-posicao-inicial').dataset.unidade === 'pagina';
+    $('texto-posicao-inicial').textContent = pagina ? 'Página atual' : 'Posição atual';
+    $('dica-formato').textContent = fisico
+      ? 'Livro físico: você coloca a página em que está, sem posições.'
+      : 'A página atual é calculada sozinha: posição atual ÷ total de posições × total de páginas.';
+  }
+  $('seg-formato-livro').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.dataset.v === formatoForm) return;
+    const campo = $('livro-posicao-inicial');
+    const valor = Math.max(0, Number(campo.value) || 0);
+    const pags = Number($('livro-paginas').value) || 0, poss = Number($('livro-posicoes').value) || 0;
+    // Troca de formato no meio do caminho: converte o número para não perder onde você está
+    if (b.dataset.v === 'fisico' && campo.dataset.unidade === 'posicao' && pags && poss) campo.value = Math.round((valor / poss) * pags);
+    if (b.dataset.v === 'kindle' && campo.dataset.unidade === 'pagina' && pags && poss) { campo.value = Math.round((valor / pags) * poss); campo.dataset.unidade = 'posicao'; }
+    else campo.dataset.unidade = b.dataset.v === 'fisico' ? 'pagina' : campo.dataset.unidade;
+    formatoForm = b.dataset.v;
+    pintarFormato();
+  });
 
   // ---------- Buscar livro (servidor: Open Library; Google Books se tiver chave) ----------
   let capaLivro = '';
@@ -447,11 +511,13 @@
           const esc = $('escolhido-livro');
           esc.hidden = false;
           esc.innerHTML = '';
+          const fisico = formatoForm === 'fisico';
           esc.append(img.cloneNode(), Object.assign(document.createElement('span'), {
-            textContent: x.paginas ? 'Escolhido. Coloque o total de posições e toque em Salvar.' : 'Escolhido. Coloque as páginas e as posições e toque em Salvar.',
+            textContent: !x.paginas ? `Escolhido. Coloque as páginas${fisico ? '' : ' e as posições'} e toque em Salvar.`
+              : fisico ? 'Escolhido. Coloque a página em que está e toque em Salvar.' : 'Escolhido. Coloque o total de posições e toque em Salvar.',
           }));
           aviso($('aviso-busca-livro'), '');
-          $(x.paginas ? 'livro-posicoes' : 'livro-paginas').focus();
+          $(!x.paginas ? 'livro-paginas' : fisico ? 'livro-posicao-inicial' : 'livro-posicoes').focus();
         });
         caixa.append(b);
       }
@@ -473,7 +539,19 @@
       posicao: num('livro-posicao-inicial'),
       avaliacao: Math.max(0, Math.min(5, Number(String($('livro-avaliacao').value).replace(',', '.')) || 0)),
     };
-    if (!dados.titulo || !dados.totalPaginas || !dados.totalPosicoes) return;
+    dados.formato = formatoForm;
+    if (formatoForm === 'fisico') {
+      // Físico: sem posições — "posição" guarda a página e o total é o de páginas
+      dados.totalPosicoes = dados.totalPaginas;
+    } else if (!dados.totalPosicoes) {
+      aviso($('aviso-busca-livro'), 'Coloque o total de posições do Kindle (ou escolha Físico).', true);
+      $('livro-posicoes').focus();
+      return;
+    } else if ($('livro-posicao-inicial').dataset.unidade === 'pagina') {
+      // Veio de um livro físico ou foi digitada a página: converte para posição
+      dados.posicao = Dados.posicaoDaPagina(dados, dados.posicao);
+    }
+    if (!dados.titulo || !dados.totalPaginas) return;
     dados.posicao = Math.min(dados.posicao, dados.totalPosicoes);
     const atual = editandoLivro && Dados.obter(editandoLivro);
     if (atual) livroAberto = Dados.salvar({ ...atual, ...dados }).id;
@@ -1340,11 +1418,23 @@
     abrir('dia');
   }
 
+  // Contador da Fase 1: dias de treino feitos (dia com ao menos 1 ✓), até 30
+  function textoContador(t) {
+    const n = Dados.treinosDaFase(), meta = TreinoPlano.META;
+    if (t.diaDoPrograma < 1) {
+      const [a, m, d] = TreinoPlano.INICIO.split('-');
+      return `A Fase 1 começa em ${d}/${m}. Hoje não conta no contador.`;
+    }
+    if (n >= meta) return `Fase 1 concluída: ${meta} de ${meta} treinos 🎉`;
+    return `Treino ${n} de ${meta} · Dia ${t.diaDoPrograma} da Fase 1`;
+  }
+
   // Treino: vem pronto do TreinoPlano. Cartão = imagem + código + nome + ✓
   function desenharTreino() {
     const t = TreinoPlano.doDia();
     $('nome-treino').textContent = `${t.dia} · ${t.nome}`;
     $('info-treino').textContent = t.info;
+    $('contador-treino').textContent = textoContador(t);
     const lista = $('lista-dia');
     lista.innerHTML = '';
     for (const ex of t.exercicios) {
@@ -1355,7 +1445,7 @@
       b.setAttribute('aria-pressed', String(feito));
       const img = document.createElement('div');
       img.className = 'img-ex';
-      const url = Dados.imagem(`ex-${ex.codigoImagem}`);
+      const url = Dados.imagem(TreinoPlano.chaveImagem(ex.codigoImagem));
       if (url) img.style.backgroundImage = `url("${url}")`;
       else img.textContent = ex.codigoImagem;
       const txt = document.createElement('div');
@@ -1486,6 +1576,7 @@
     $('cabecalho-estudo').hidden = !ehEstudo;
     $('materias-estudo').hidden = !ehEstudo;
     $('criterio-estudo').hidden = !ehEstudo;
+    $('refeicoes-dia').hidden = diaAtual !== 'alimentacao';
     $('form-dia').hidden = true;
     $('dia-vazio').hidden = true;
     $('lista-dia').innerHTML = '';
@@ -1499,6 +1590,7 @@
       desenharEstudo();
       return;
     }
+    if (diaAtual === 'alimentacao') { desenharAlimentacao(); return; }
 
     const lista = $('lista-dia');
     lista.innerHTML = '';
@@ -1527,6 +1619,184 @@
     vazio.hidden = itens.length > 0;
     vazio.textContent = DIA[diaAtual].vazio;
   }
+  // ---------- Alimentação do dia ----------
+  // Cada refeição: o que você lançou (nome · peso · foto), "+ Lançar alimento" e "Pulei esta refeição".
+  // Com cardápio: cada alimento planejado ganha "Comi / Substituí / Não comi".
+  let formComida = null;      // { refeicao, modo: 'extra' | 'comeu' | 'substituiu', planejado }
+  let fotoComida = null;      // arquivo da foto escolhida no formulário aberto
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+  function desenharAlimentacao() {
+    const sit = Dados.situacaoAlimentacao();
+    $('dica-dia').textContent = sit.feitas === sit.total
+      ? 'Todas as refeições de hoje registradas ✓ — o dia já contou no 🔥 Alimentação.'
+      : `Pese e fotografe o que for comer, e lance aqui. ${sit.feitas} de ${sit.total} refeições registradas. O 🔥 Alimentação conta o dia quando todas estiverem registradas (pular também é registro).`;
+    const caixa = $('refeicoes-dia');
+    caixa.hidden = false;
+    caixa.innerHTML = '';
+    for (const r of sit.refeicoes) {
+      const sec = el('section', `refeicao${r.registrada ? ' registrada' : ''}`);
+      const topo = el('div', 'refeicao-topo');
+      topo.append(el('b', '', r.nome), el('span', 'refeicao-status', r.registrada ? '✓ registrada' : 'pendente'));
+      sec.append(topo);
+
+      // Alimentos do cardápio ainda sem resposta
+      for (const p of r.faltam) {
+        const linha = el('div', 'planejado');
+        linha.append(el('span', '', `${p.nome}${p.peso ? ` · ${p.peso} g` : ''}`));
+        const bt = el('div', 'botoes-planejado');
+        const b1 = el('button', 'btn-mini', 'Comi'), b2 = el('button', 'btn-mini', 'Substituí'), b3 = el('button', 'btn-mini', 'Não comi');
+        b1.addEventListener('click', () => abrirFormComida({ refeicao: r.chave, modo: 'comeu', planejado: p }));
+        b2.addEventListener('click', () => abrirFormComida({ refeicao: r.chave, modo: 'substituiu', planejado: p }));
+        b3.addEventListener('click', () => { Dados.lancarComida({ refeicao: r.chave, planejado: p.chave, planejadoNome: p.nome, nome: p.nome, peso: 0, situacao: 'nao' }); desenharDia(); });
+        bt.append(b1, b2, b3);
+        linha.append(bt);
+        sec.append(linha);
+      }
+
+      // O que já foi lançado
+      const ul = el('ul', 'comidas');
+      for (const c of r.comidas) {
+        const li = el('li', `comida ${c.situacao}`);
+        const mini = Dados.imagem(`mini-${c.id}`);
+        const foto = el('div', 'foto-comida');
+        if (mini) foto.style.backgroundImage = `url("${mini}")`;
+        else foto.textContent = c.situacao === 'nao' ? '✗' : '📷';
+        const txt = el('div', 'txt-comida');
+        const titulo = c.situacao === 'nao' ? (c.planejado ? `Não comeu: ${c.nome}` : 'Pulou a refeição')
+          : c.situacao === 'substituiu' ? `${c.nome} (no lugar de ${c.planejadoNome || c.planejado})` : c.nome;
+        txt.append(el('span', 'nome-comida', titulo));
+        if (c.situacao !== 'nao') {
+          const pend = Dados.imagem(`fotopend-${c.id}`);
+          const detalhe = el('span', 'suave pequeno', `${c.peso} g · `);
+          if (c.foto) { const a = el('a', '', 'foto no Drive'); a.href = c.foto; a.target = '_blank'; a.rel = 'noopener'; detalhe.append(a); }
+          else detalhe.append(pend ? 'foto enviando…' : 'sem foto');
+          txt.append(detalhe);
+        }
+        const x = el('button', 'btn-icone pequeno-x', '×');
+        x.setAttribute('aria-label', `Apagar "${titulo}"`);
+        let confirmando = false;
+        x.addEventListener('click', () => {
+          if (!confirmando) { confirmando = true; x.textContent = 'Apagar?'; x.classList.add('confirmar'); return; }
+          Dados.apagarComida(c.id); Dados.guardarImagem(`mini-${c.id}`, ''); Dados.guardarImagem(`fotopend-${c.id}`, ''); desenharDia();
+        });
+        li.append(foto, txt, x);
+        ul.append(li);
+      }
+      sec.append(ul);
+
+      // Formulário (só na refeição em que foi aberto)
+      if (formComida && formComida.refeicao === r.chave) sec.append(montarFormComida());
+      else {
+        const acoes = el('div', 'botoes');
+        const novo = el('button', 'btn-secundario', '+ Lançar alimento');
+        novo.addEventListener('click', () => abrirFormComida({ refeicao: r.chave, modo: 'extra' }));
+        acoes.append(novo);
+        if (!r.comidas.length) {
+          const pulei = el('button', 'btn-texto', 'Pulei esta refeição');
+          pulei.addEventListener('click', () => {
+            for (const p of r.faltam) Dados.lancarComida({ refeicao: r.chave, planejado: p.chave, planejadoNome: p.nome, nome: p.nome, peso: 0, situacao: 'nao' });
+            if (!r.faltam.length) Dados.lancarComida({ refeicao: r.chave, nome: '(pulou a refeição)', peso: 0, situacao: 'nao' });
+            desenharDia();
+          });
+          acoes.append(pulei);
+        }
+        sec.append(acoes);
+      }
+      caixa.append(sec);
+    }
+    enviarFotosPendentes();
+  }
+
+  function abrirFormComida(f) { formComida = f; fotoComida = null; desenharDia(); setTimeout(() => $('comida-' + (f.modo === 'comeu' ? 'peso' : 'nome'))?.focus(), 0); }
+
+  function montarFormComida() {
+    const f = formComida;
+    const form = el('form', 'form-comida');
+    form.noValidate = true; // os avisos são do próprio app
+    const titulo = f.modo === 'comeu' ? `Comi: ${f.planejado.nome}` : f.modo === 'substituiu' ? `No lugar de ${f.planejado.nome}, comi:` : 'O que você comeu?';
+    form.append(el('b', '', titulo));
+    if (f.modo !== 'comeu') {
+      const l = el('label', 'rotulo-campo', 'Nome');
+      const i = el('input', 'campo'); i.id = 'comida-nome'; i.maxLength = 160; i.required = true; i.placeholder = 'Ex.: Frango grelhado';
+      l.append(i); form.append(l);
+    }
+    const lp = el('label', 'rotulo-campo', 'Peso (g) — pese antes de comer');
+    const ip = el('input', 'campo'); ip.id = 'comida-peso'; ip.type = 'number'; ip.inputMode = 'numeric'; ip.min = '1'; ip.max = '10000'; ip.required = true;
+    if (f.planejado && f.planejado.peso) ip.placeholder = `cardápio: ${f.planejado.peso} g`;
+    lp.append(ip); form.append(lp);
+    const lf = el('label', 'btn-secundario btn-foto', fotoComida ? '📷 Trocar foto' : '📷 Tirar foto');
+    const inf = el('input'); inf.type = 'file'; inf.accept = 'image/*'; inf.setAttribute('capture', 'environment'); inf.hidden = true; inf.id = 'comida-foto';
+    lf.append(inf);
+    const previa = el('div', 'previa-comida');
+    if (fotoComida) previa.style.backgroundImage = `url("${URL.createObjectURL(fotoComida)}")`;
+    previa.hidden = !fotoComida;
+    inf.addEventListener('change', () => {
+      fotoComida = inf.files[0] || null;
+      previa.hidden = !fotoComida;
+      if (fotoComida) previa.style.backgroundImage = `url("${URL.createObjectURL(fotoComida)}")`;
+      lf.firstChild.textContent = fotoComida ? '📷 Trocar foto' : '📷 Tirar foto';
+    });
+    form.append(lf, previa);
+    const av = el('p', 'aviso'); av.setAttribute('aria-live', 'polite'); form.append(av);
+    const bt = el('div', 'botoes');
+    const salvar = el('button', 'btn-primario', 'Salvar'); salvar.type = 'submit';
+    const cancelar = el('button', 'btn-texto', 'Cancelar'); cancelar.type = 'button';
+    cancelar.addEventListener('click', () => { formComida = null; fotoComida = null; desenharDia(); });
+    bt.append(salvar, cancelar); form.append(bt);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nome = f.modo === 'comeu' ? f.planejado.nome : $('comida-nome').value.trim();
+      const peso = Math.round(Number(ip.value) || 0);
+      if (!nome) { aviso(av, 'Coloque o nome do que comeu.', true); return; }
+      if (peso <= 0) { aviso(av, 'Coloque o peso em gramas.', true); ip.focus(); return; }
+      if (!fotoComida && !av.dataset.semFoto) { av.dataset.semFoto = '1'; aviso(av, 'Faltou a foto. Toque em 📷 Tirar foto — ou em Salvar de novo para salvar sem foto.', true); return; }
+      salvar.disabled = true;
+      const rec = Dados.lancarComida({ refeicao: f.refeicao, planejado: f.planejado ? f.planejado.chave : '', planejadoNome: f.planejado ? f.planejado.nome : '', nome, peso, situacao: f.modo === 'substituiu' ? 'substituiu' : 'comeu' });
+      if (fotoComida) {
+        try {
+          // Pequena (só neste aparelho, para mostrar na lista) e boa (vai para o Drive)
+          Dados.guardarImagem(`mini-${rec.id}`, await reduzirImagem(fotoComida, 240));
+          Dados.guardarImagem(`fotopend-${rec.id}`, await reduzirImagem(fotoComida, 1280));
+        } catch (err) { console.warn('foto', err); }
+      }
+      formComida = null; fotoComida = null;
+      desenharDia();
+    });
+    return form;
+  }
+
+  // Sobe as fotos que ainda estão só no aparelho (na hora, ou quando voltar a internet)
+  let enviandoFotos = false;
+  async function enviarFotosPendentes() {
+    if (enviandoFotos || !Conta.logado() || !navigator.onLine) return;
+    const chaves = Dados.chavesImagem('fotopend-');
+    if (!chaves.length) return;
+    enviandoFotos = true;
+    try {
+      for (const k of chaves) {
+        const id = k.slice('fotopend-'.length);
+        const rec = Dados.obter(id);
+        if (!rec) { Dados.guardarImagem(k, ''); continue; }
+        try {
+          const r = await Conta.pedir('/comida/foto', { metodo: 'POST', dados: {
+            id, pasta: rec.dia.slice(0, 7), dados: Dados.imagem(k),
+            nome: `${rec.dia} ${AlimentacaoPlano.nomeRefeicao(rec.refeicao)} - ${rec.nome}`,
+          } });
+          Dados.salvar({ ...Dados.obter(id), foto: r.url });
+          Dados.guardarImagem(k, '');
+        } catch (e) { console.warn('Foto fica para depois:', e.message); break; }
+      }
+      // Miniaturas de mais de 7 dias saem do aparelho (a foto fica no Drive)
+      const limite = new Date(); limite.setDate(limite.getDate() - 7);
+      for (const k of Dados.chavesImagem('mini-')) {
+        const rec = Dados.obter(k.slice(5));
+        if (!rec || new Date(`${rec.dia}T12:00:00`) < limite) Dados.guardarImagem(k, '');
+      }
+    } finally { enviandoFotos = false; }
+  }
+  window.addEventListener('online', () => enviarFotosPendentes());
+
   $('form-dia').addEventListener('submit', (e) => {
     e.preventDefault();
     const campo = $('campo-dia');
@@ -1625,7 +1895,7 @@
     abrir('config');
   }
   function desenharPrevias() {
-    for (const id of ['treino', 'estudo', 'leitura', 'filmes', 'jogos']) {
+    for (const id of ['treino', 'estudo', 'alimentacao', 'leitura', 'filmes', 'jogos']) {
       const url = Dados.imagem(id);
       const el = $(`previa-${id}`);
       el.style.backgroundImage = url ? `url("${url}")` : '';
@@ -1639,7 +1909,7 @@
     const grade = $('grade-exercicios');
     grade.innerHTML = '';
     for (const codigo of TreinoPlano.codigos()) {
-      const url = Dados.imagem(`ex-${codigo}`);
+      const url = Dados.imagem(TreinoPlano.chaveImagem(codigo));
       const rot = document.createElement('label');
       rot.className = `mini-ex${url ? '' : ' sem'}`;
       rot.title = `${codigo} · ${TreinoPlano.nome(codigo)} — clique para trocar`;
@@ -1663,8 +1933,8 @@
       aviso(el, `Enviando ${codigo} (${ok + 1} de ${pares.length})…`);
       try {
         const url = await reduzirImagem(arquivo, 480);
-        await Conta.pedir('/imagem', { metodo: 'POST', dados: { id: `ex-${codigo}`, url } });
-        Dados.guardarImagem(`ex-${codigo}`, url);
+        await Conta.pedir('/imagem', { metodo: 'POST', dados: { id: TreinoPlano.chaveImagem(codigo), url } });
+        Dados.guardarImagem(TreinoPlano.chaveImagem(codigo), url);
         ok++;
       } catch (e) {
         aviso(el, `${codigo}: ${e.message}`, true);
@@ -1686,7 +1956,7 @@
       const codigo = m ? `EX${m[1].padStart(2, '0')}` : null;
       if (codigo && validos.has(codigo)) pares.push([codigo, f]); else ignorados.push(f.name);
     }
-    if (!pares.length) { aviso($('aviso-exercicios'), 'Nenhum arquivo tem um código (EX01 a EX27) no nome.', true); return; }
+    if (!pares.length) { aviso($('aviso-exercicios'), 'Nenhum arquivo tem um código (EX01 a EX40) no nome.', true); return; }
     enviarExercicios(pares).then(() => {
       if (ignorados.length) aviso($('aviso-exercicios'), `${pares.length} enviada(s). Sem código no nome, ignorei: ${ignorados.join(', ')}`, true);
     });

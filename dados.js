@@ -142,6 +142,10 @@ const Dados = (() => {
       const ex = TreinoPlano.doDia().exercicios;
       return { feitos: ex.filter((e) => treinoFeito(e.chave)).length, total: ex.length };
     }
+    if (tipo === 'alimentacao') {
+      const { feitas, total } = situacaoAlimentacao();
+      return { feitos: feitas, total };
+    }
     const lista = doDia(tipo);
     return { feitos: lista.filter(feitoHoje).length, total: lista.length };
   }
@@ -176,10 +180,26 @@ const Dados = (() => {
     if (status === 'iniciar') { n.inicio = null; n.fim = null; }
     return n;
   }
-  const novoLivro = (dados) => salvar(comStatus({ id: novoId(), tipo: 'livro', titulo: '', autor: '', avaliacao: 0, totalPaginas: 0, totalPosicoes: 0, posicao: 0, inicio: null, fim: null, ...dados }, dados.status || 'lendo'));
+  const novoLivro = (dados) => salvar(comStatus({ id: novoId(), tipo: 'livro', formato: 'kindle', titulo: '', autor: '', avaliacao: 0, totalPaginas: 0, totalPosicoes: 0, posicao: 0, inicio: null, fim: null, ...dados }, dados.status || 'lendo'));
+  // Livro físico: não tem posições. Guardamos "posição = página" e "total de posições = total de páginas",
+  // assim a página atual, a % e tudo o mais continuam funcionando igual ao Kindle.
+  const ehFisico = (l) => l.formato === 'fisico';
+  // Kindle: converte uma página em posição (para quem prefere atualizar pela página)
+  const posicaoDaPagina = (l, pagina) => (l.totalPaginas && l.totalPosicoes
+    ? Math.min(l.totalPosicoes, Math.round((pagina / l.totalPaginas) * l.totalPosicoes)) : pagina);
   const mudarStatusLivro = (id, status) => registros[id] && salvar(comStatus(registros[id], status));
   const notasDoLivro = (livroId) => listar('nota', (n) => n.livroId === livroId).sort((a, b) => b.criadoEm - a.criadoEm);
-  const novaNota = (livroId, texto, pagina) => salvar({ id: novoId(), tipo: 'nota', livroId, texto, pagina });
+  // Dia de leitura (para o 🔥 Leitura): conta quando você avança no livro ou faz uma anotação.
+  // Um registro por dia ("leitura-2026-12-05"), igual ao treino.
+  function marcarLeitura(titulo) {
+    const id = `leitura-${hoje()}`;
+    salvar({ ...(registros[id] || {}), id, tipo: 'leitura', texto: titulo, feitoEm: hoje(), ordem: 0, apagado: false });
+  }
+  const novaNota = (livroId, texto, pagina) => {
+    const l = obter(livroId);
+    if (l) marcarLeitura(l.titulo);
+    return salvar({ id: novoId(), tipo: 'nota', livroId, texto, pagina });
+  };
   function apagarLivro(id) {
     notasDoLivro(id).forEach((n) => apagar(n.id));
     apagar(id);
@@ -315,6 +335,38 @@ const Dados = (() => {
     return { feitos, total };
   }
 
+  // ---- Alimentação do dia ----
+  // comida → cada coisa lançada: { dia, refeicao, planejado, nome, peso (g), situacao, foto (link do Drive) }
+  //   situacao: 'comeu' | 'substituiu' (comeu outra coisa no lugar do planejado) | 'nao' (não comeu / pulou)
+  // alimentacao → o dia em que TODAS as refeições (e todos os alimentos do cardápio) ficaram
+  //               registrados ("alimentacao-2026-12-07"): é ele que conta o 🔥 Alimentação
+  const comidasDoDia = (dia = hoje()) => listar('comida', (c) => c.dia === dia).sort((a, b) => (a.criadoEm || 0) - (b.criadoEm || 0));
+  function situacaoAlimentacao(dia = hoje()) {
+    const plano = AlimentacaoPlano.doDia();
+    const comidas = comidasDoDia(dia);
+    const refeicoes = plano.map((r) => {
+      const daqui = comidas.filter((c) => c.refeicao === r.chave);
+      const faltam = r.planejados.filter((p) => !daqui.some((c) => c.planejado === p.chave));
+      return { ...r, comidas: daqui, faltam, registrada: daqui.length > 0 && faltam.length === 0 };
+    });
+    return { refeicoes, feitas: refeicoes.filter((r) => r.registrada).length, total: refeicoes.length };
+  }
+  function atualizarDiaAlimentacao() {
+    const { feitas, total } = situacaoAlimentacao();
+    const id = `alimentacao-${hoje()}`;
+    if (total && feitas === total) salvar({ ...(registros[id] || {}), id, tipo: 'alimentacao', texto: `${total} refeições registradas`, feitoEm: hoje(), ordem: 0, apagado: false });
+    else if (obter(id)) apagar(id);
+  }
+  function lancarComida(d) {
+    const r = salvar({ id: novoId(), tipo: 'comida', dia: hoje(), planejado: '', foto: '', ...d });
+    atualizarDiaAlimentacao();
+    return r;
+  }
+  function apagarComida(id) { apagar(id); atualizarDiaAlimentacao(); }
+
+  // Fotos ainda não enviadas (sem internet na hora): ficam só neste aparelho até subir
+  const chavesImagem = (prefixo) => Object.keys(imagens).filter((k) => k.startsWith(prefixo) && imagens[k]);
+
   // ---- Treino do dia (vem do TreinoPlano) ----
   // Cada ✓ vira um registro "treino-2026-11-28-EX13". Assim fica um
   // histórico de tudo que você fez, e amanhã começa tudo desmarcado.
@@ -324,6 +376,12 @@ const Dados = (() => {
     const id = idTreino(chave);
     if (feito) salvar({ ...(registros[id] || {}), id, tipo: 'treino', texto: nome, feitoEm: hoje(), ordem: 0, apagado: false });
     else apagar(id);
+  }
+  // Contador da fase: quantos DIAS (desde o início da fase) tiveram pelo menos 1 ✓
+  function treinosDaFase() {
+    const dias = new Set();
+    for (const r of listar('treino')) if (r.feitoEm && r.feitoEm >= TreinoPlano.INICIO && r.id.startsWith('treino-')) dias.add(r.feitoEm);
+    return dias.size;
   }
   function adicionarDoDia(tipo, texto) {
     const ordem = Math.max(0, ...doDia(tipo).map((r) => r.ordem || 0)) + 1;
@@ -389,12 +447,12 @@ const Dados = (() => {
   return {
     meta, salvarMeta, hoje, quandoMudar,
     salvar, apagar, obter, itensDoStatus, novoItem,
-    doDia, feitoHoje, progresso, adicionarDoDia, marcar, treinoFeito, marcarTreino, conteudoEstudado, marcarConteudo, progressoMaterias, sequencia,
+    doDia, feitoHoje, progresso, adicionarDoDia, marcar, treinoFeito, marcarTreino, treinosDaFase, comidasDoDia, situacaoAlimentacao, lancarComida, apagarComida, chavesImagem, conteudoEstudado, marcarConteudo, progressoMaterias, sequencia,
     filmes, novoFilme, mudarStatusFilme,
     jogos, novoJogo, mudarStatusJogo, diasJogando,
     series, novaSerie, mudarStatusSerie, marcarEpisodio, proximoEpisodio, temporadasDe, totalEpisodios, episodiosVistos, porcentagemSerie,
     ultimoAtualizado,
-    livros, novoLivro, mudarStatusLivro, statusLivro, paginaAtual, porcentagem, diasLendo, notasDoLivro, novaNota, apagarLivro,
+    livros, novoLivro, ehFisico, posicaoDaPagina, marcarLeitura, mudarStatusLivro, statusLivro, paginaAtual, porcentagem, diasLendo, notasDoLivro, novaNota, apagarLivro,
     imagem, guardarImagem, imagensProntas,
     pendentesParaEnviar, confirmarEnvio, aplicarDoServidor, marcarTodosPendentes, limparTudo,
   };

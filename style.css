@@ -324,3 +324,37 @@ select.campo { appearance: auto; }
 .banner-texto { min-width: 0; max-width: 100%; }
 .banner.com-imagem .ultimo-texto { text-shadow: 0 1px 6px rgba(0,0,0,.55); }
 .banner.com-imagem .banner-ultimo + .banner-sub { font-size: 12px; opacity: .85; }
+#seg-formato-livro { margin: 4px 0 12px; }
+/* Livro: Posição em cima, Página logo abaixo, botão Atualizar do lado */
+.bloco-posicao { flex-wrap: nowrap; }
+.campos-posicao { display: grid; gap: 8px; }
+.campos-posicao .pagina-campo { display: grid; grid-template-columns: 7.2em 96px; align-items: center; }
+.contador-treino { margin: 2px 0 10px; font-weight: 700; color: var(--acento); }
+/* Alimentação do dia */
+.banner-alimentacao { min-height: 104px; background-color: light-dark(#eef3e4, #1c2316); }
+/* Caixa de sequências com 4 contadores: número em cima, nome embaixo, para caber no celular */
+.linha-sequencias { justify-content: stretch; }
+.sequencias { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); }
+.seq { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: baseline; column-gap: 4px; row-gap: 0; padding: 5px 4px; }
+.seq .seq-rotulo { grid-column: 1 / -1; text-align: center; font-size: 11.5px; }
+/* Alimentação do dia: um cartão por refeição */
+#refeicoes-dia { display: grid; gap: 12px; margin-top: 8px; }
+.refeicao { border: 1px solid var(--linha); border-radius: 16px; padding: 12px; background: var(--campo); }
+.refeicao.registrada { border-color: var(--acento); }
+.refeicao-topo { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.refeicao-status { font-size: 12.5px; color: var(--suave); }
+.refeicao.registrada .refeicao-status { color: var(--acento); font-weight: 700; }
+.planejado { display: grid; gap: 6px; padding: 8px 0; border-top: 1px dashed var(--linha); }
+.botoes-planejado { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn-mini { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--linha); background: var(--bg); color: var(--ink); }
+.comidas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.comida { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; }
+.foto-comida { width: 52px; height: 52px; border-radius: 10px; background: var(--bg) center/cover no-repeat; display: grid; place-items: center; color: var(--suave); font-size: 18px; }
+.comida.nao .foto-comida { color: #b3261e; }
+.txt-comida { display: grid; min-width: 0; }
+.nome-comida { font-weight: 600; overflow-wrap: anywhere; }
+.form-comida { display: grid; gap: 4px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--linha); }
+.btn-foto { justify-self: start; }
+.previa-comida { width: 120px; height: 120px; border-radius: 12px; background: center/cover no-repeat; margin: 6px 0; }
+.refeicao .botoes { margin-top: 8px; }
+.txt-comida a { color: var(--acento); }
