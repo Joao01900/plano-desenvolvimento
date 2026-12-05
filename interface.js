@@ -6,7 +6,7 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
-  const telas = { entrada: $('tela-entrada'), inicio: $('tela-inicio'), dia: $('tela-dia'), leitura: $('tela-leitura'), filmes: $('tela-filmes'), jogos: $('tela-jogos'), item: $('tela-item'), config: $('tela-config') };
+  const telas = { entrada: $('tela-entrada'), inicio: $('tela-inicio'), dia: $('tela-dia'), leitura: $('tela-leitura'), filmes: $('tela-filmes'), jogos: $('tela-jogos'), item: $('tela-item'), config: $('tela-config'), receita: $('tela-receita') };
   const NOMES_STATUS = { pendente: 'Pendentes', desenvolvimento: 'Em desenvolvimento', concluido: 'Concluídos' };
   const NOMES_CATEGORIA = { projeto: 'Projeto', objetivo: 'Objetivo', ideia: 'Ideia' };
   const DIA = {
@@ -154,7 +154,7 @@
     desenharSequencias();
     pintarBanner($('banner-treino'), 'treino');
     pintarBanner($('banner-estudo'), 'estudo');
-    pintarBanner($('banner-alimentacao'), 'alimentacao');
+    desenharBannerAlimentacao();
     pintarBanner($('banner-leitura'), 'leitura');
     pintarBanner($('banner-filmes'), 'filmes');
     pintarBanner($('banner-jogos'), 'jogos');
@@ -219,7 +219,91 @@
   document.querySelectorAll('#tela-inicio .aba').forEach((a) => a.addEventListener('click', () => { abaAtual = a.dataset.status; desenharInicio(); }));
   $('banner-treino').addEventListener('click', () => abrirDia('treino'));
   $('banner-estudo').addEventListener('click', () => abrirDia('estudo'));
-  $('banner-alimentacao').addEventListener('click', () => { formComida = null; abrirDia('alimentacao'); });
+  // Banner da alimentação: o banner abre o registro; cada prato abre o "como fazer"
+  const abrirRegistroAlim = () => { formComida = null; abrirDia('alimentacao'); };
+  $('banner-alimentacao').addEventListener('click', (e) => { if (!e.target.closest('.prato-banner')) abrirRegistroAlim(); });
+  $('banner-alimentacao').addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target === $('banner-alimentacao')) { e.preventDefault(); abrirRegistroAlim(); }
+  });
+
+  function desenharBannerAlimentacao() {
+    const b = $('banner-alimentacao');
+    const url = Dados.imagem('alimentacao');
+    const capa = $('capa-banner-alimentacao');
+    capa.hidden = !url;
+    capa.style.backgroundImage = url ? `url("${url}")` : '';
+    aplicarProporcao(capa, url);
+    b.classList.toggle('com-capa', Boolean(url)); // com a arte, o título escrito some (a arte já tem)
+    $('fase-alimentacao').textContent = AlimentacaoPlano.situacao().texto;
+    const sit = Dados.situacaoAlimentacao();
+    const ul = $('cardapio-banner');
+    ul.innerHTML = '';
+    for (const r of sit.refeicoes) {
+      const p = r.planejados[0];
+      if (!p) continue;
+      const li = document.createElement('li');
+      const bt = document.createElement('button');
+      bt.className = `prato-banner${r.registrada ? ' feito' : ''}`;
+      const hora = document.createElement('span');
+      hora.className = 'prato-hora';
+      hora.textContent = r.hora;
+      const nome = document.createElement('span');
+      nome.className = 'prato-nome';
+      nome.textContent = p.nome; // só o nome; o resto fica no "como fazer"
+      const ok = document.createElement('span');
+      ok.className = 'prato-ok';
+      ok.textContent = r.registrada ? '✓' : '›';
+      bt.append(hora, nome, ok);
+      bt.setAttribute('aria-label', `${r.nome}: ${p.nome}. Ver como fazer`);
+      bt.addEventListener('click', () => abrirReceita(p, r));
+      li.append(bt);
+      ul.append(li);
+    }
+  }
+
+  // ---------- Como fazer (receita de um prato do cardápio) ----------
+  function abrirReceita(prato, refeicao) {
+    const sit = AlimentacaoPlano.situacao();
+    const rc = AlimentacaoPlano.receita(prato.nome, sit.fase);
+    const img = $('receita-img');
+    const url = Dados.imagem(AlimentacaoPlano.chaveImagem(rc.codigo));
+    img.style.backgroundImage = url ? `url("${url}")` : '';
+    img.classList.toggle('sem', !url);
+    img.textContent = url ? '' : rc.codigo;
+    $('receita-refeicao').textContent = refeicao ? `${refeicao.nome} · ${refeicao.hora}` : '';
+    $('receita-codigo').textContent = rc.codigo;
+    $('receita-nome').textContent = rc.nome;
+    $('receita-kcal').hidden = !rc.kcal;
+    $('receita-kcal').textContent = rc.kcal ? `≈ ${rc.kcal} kcal (estimativa do plano)` : '';
+    $('receita-fase').textContent = `· quantidades da Fase ${sit.fase}`;
+    const ing = $('receita-ingredientes');
+    ing.innerHTML = '';
+    let temSugestao = false;
+    for (const i of rc.ingredientes) {
+      const li = document.createElement('li');
+      const n = document.createElement('span');
+      n.textContent = i.nome;
+      const q = document.createElement('span');
+      q.className = 'suave';
+      q.textContent = i.qtd;
+      if (i.qtd.includes('*')) temSugestao = true;
+      li.append(n, q);
+      ing.append(li);
+    }
+    $('receita-nota').hidden = !temSugestao;
+    const ol = $('receita-passos');
+    ol.innerHTML = '';
+    for (const passo of rc.passos) {
+      const li = document.createElement('li');
+      const i = passo.indexOf(': ');
+      // "Arroz cozido: refogue..." → nome em negrito
+      if (i > 0 && i < 30) { const b = document.createElement('b'); b.textContent = passo.slice(0, i + 1) + ' '; li.append(b, passo.slice(i + 2)); }
+      else li.textContent = passo;
+      ol.append(li);
+    }
+    abrir('receita');
+  }
+  $('receita-registrar').addEventListener('click', abrirRegistroAlim);
   $('btn-config').addEventListener('click', abrirConfig);
   $('banner-leitura').addEventListener('click', () => { abaLeitura = 'lendo'; modoLeitura = 'lista'; desenharLeitura(); abrir('leitura'); });
 
@@ -1577,6 +1661,7 @@
     $('materias-estudo').hidden = !ehEstudo;
     $('criterio-estudo').hidden = !ehEstudo;
     $('refeicoes-dia').hidden = diaAtual !== 'alimentacao';
+    $('cabecalho-alimentacao').hidden = diaAtual !== 'alimentacao';
     $('form-dia').hidden = true;
     $('dia-vazio').hidden = true;
     $('lista-dia').innerHTML = '';
@@ -1628,6 +1713,9 @@
 
   function desenharAlimentacao() {
     const sit = Dados.situacaoAlimentacao();
+    const plano = AlimentacaoPlano.situacao();
+    $('fase-dia-alim').textContent = plano.texto;
+    $('missao-alim').textContent = plano.missao ? `Missão: ${plano.missao}` : plano.objetivo;
     $('dica-dia').textContent = sit.feitas === sit.total
       ? 'Todas as refeições de hoje registradas ✓ — o dia já contou no 🔥 Alimentação.'
       : `Pese e fotografe o que for comer, e lance aqui. ${sit.feitas} de ${sit.total} refeições registradas. O 🔥 Alimentação conta o dia quando todas estiverem registradas (pular também é registro).`;
@@ -1637,13 +1725,15 @@
     for (const r of sit.refeicoes) {
       const sec = el('section', `refeicao${r.registrada ? ' registrada' : ''}`);
       const topo = el('div', 'refeicao-topo');
-      topo.append(el('b', '', r.nome), el('span', 'refeicao-status', r.registrada ? '✓ registrada' : 'pendente'));
+      topo.append(el('b', '', `${r.hora} · ${r.nome}`), el('span', 'refeicao-status', r.registrada ? '✓ registrada' : 'pendente'));
       sec.append(topo);
 
       // Alimentos do cardápio ainda sem resposta
       for (const p of r.faltam) {
         const linha = el('div', 'planejado');
-        linha.append(el('span', '', `${p.nome}${p.peso ? ` · ${p.peso} g` : ''}`));
+        const nomeP = el('button', 'link-receita', `${p.nome} · como fazer ›`);
+        nomeP.addEventListener('click', () => abrirReceita(p, r));
+        linha.append(nomeP);
         const bt = el('div', 'botoes-planejado');
         const b1 = el('button', 'btn-mini', 'Comi'), b2 = el('button', 'btn-mini', 'Substituí'), b3 = el('button', 'btn-mini', 'Não comi');
         b1.addEventListener('click', () => abrirFormComida({ refeicao: r.chave, modo: 'comeu', planejado: p }));
@@ -1888,7 +1978,10 @@
     $('imagens-celular').hidden = pc;
     $('exercicios-pc').hidden = !pc;
     $('exercicios-celular').hidden = pc;
+    $('receitas-pc').hidden = !pc;
+    $('receitas-celular').hidden = pc;
     aviso($('aviso-exercicios'), '');
+    aviso($('aviso-receitas'), '');
     desenharPrevias();
     atualizarInfoSync();
     atualizarInfoPlanilha();
@@ -1902,7 +1995,60 @@
       el.textContent = url ? '' : 'Sem imagem';
     }
     desenharGradeExercicios();
+    desenharGradeReceitas();
   }
+
+  // Imagens das receitas (AL01…): mesma ideia da grade dos exercícios
+  function desenharGradeReceitas() {
+    const grade = $('grade-receitas');
+    grade.innerHTML = '';
+    for (const codigo of AlimentacaoPlano.codigos()) {
+      const url = Dados.imagem(AlimentacaoPlano.chaveImagem(codigo));
+      const rot = document.createElement('label');
+      rot.className = `mini-ex${url ? '' : ' sem'}`;
+      rot.title = `${codigo} · ${AlimentacaoPlano.nomeDoCodigo(codigo)} — clique para trocar`;
+      const img = document.createElement('div');
+      img.className = 'img-ex';
+      if (url) img.style.backgroundImage = `url("${url}")`;
+      const legenda = document.createElement('span');
+      legenda.textContent = codigo;
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/*'; inp.hidden = true;
+      inp.addEventListener('change', () => { const f = inp.files[0]; inp.value = ''; if (f) enviarReceitas([[codigo, f]]); });
+      rot.append(img, legenda, inp);
+      grade.append(rot);
+    }
+  }
+  async function enviarReceitas(pares) {
+    const av = $('aviso-receitas');
+    let ok = 0;
+    for (const [codigo, arquivo] of pares) {
+      aviso(av, `Enviando ${codigo} (${ok + 1} de ${pares.length})…`);
+      try {
+        const url = await reduzirImagem(arquivo, 640);
+        await Conta.pedir('/imagem', { metodo: 'POST', dados: { id: AlimentacaoPlano.chaveImagem(codigo), url } });
+        Dados.guardarImagem(AlimentacaoPlano.chaveImagem(codigo), url);
+        ok++;
+      } catch (e) { aviso(av, `${codigo}: ${e.message}`, true); return; }
+    }
+    desenharGradeReceitas();
+    aviso(av, `${ok} imagem(ns) enviada(s).`);
+  }
+  $('entrada-receitas').addEventListener('change', () => {
+    const arquivos = [...$('entrada-receitas').files];
+    $('entrada-receitas').value = '';
+    const validos = new Set(AlimentacaoPlano.codigos());
+    const pares = [], ignorados = [];
+    for (const f of arquivos) {
+      const m = f.name.toUpperCase().match(/AL\s*-?\s*(\d{1,2})/);
+      const codigo = m ? `AL${m[1].padStart(2, '0')}` : null;
+      if (codigo && validos.has(codigo)) pares.push([codigo, f]); else ignorados.push(f.name);
+    }
+    if (!pares.length) { aviso($('aviso-receitas'), `Nenhum arquivo tem um código (AL01 a ${AlimentacaoPlano.codigos().at(-1)}) no nome.`, true); return; }
+    enviarReceitas(pares).then(() => {
+      if (ignorados.length) aviso($('aviso-receitas'), `${pares.length} enviada(s). Sem código no nome, ignorei: ${ignorados.join(', ')}`, true);
+    });
+  });
 
   // Grade com todos os códigos: mostra quais já têm imagem
   function desenharGradeExercicios() {

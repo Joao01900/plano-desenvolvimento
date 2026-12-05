@@ -56,9 +56,16 @@
       <span class="banner-texto"><span class="banner-titulo">Estudo do dia</span><span id="progresso-estudo" class="banner-sub"></span></span>
     </button>
 
-    <button id="banner-alimentacao" class="banner banner-alimentacao">
-      <span class="banner-texto"><span class="banner-titulo">Alimentação do dia</span><span id="progresso-alimentacao" class="banner-sub"></span></span>
-    </button>
+    <!-- Alimentação: tocar no banner abre o registro; tocar num prato abre o "como fazer" -->
+    <div id="banner-alimentacao" class="banner banner-alimentacao" role="button" tabindex="0" aria-label="Abrir o registro da alimentação do dia">
+      <div id="capa-banner-alimentacao" class="capa-banner-alim" hidden></div>
+      <span class="banner-texto">
+        <span class="banner-titulo">Alimentação do dia</span>
+        <span id="fase-alimentacao" class="banner-sub"></span>
+        <ul id="cardapio-banner" class="cardapio-banner"></ul>
+        <span id="progresso-alimentacao" class="banner-sub"></span>
+      </span>
+    </div>
 
     <button id="banner-leitura" class="banner banner-leitura">
       <span class="banner-texto"><span class="banner-titulo">Leitura</span><span id="ultimo-leitura" class="banner-ultimo" hidden></span><span id="progresso-leitura" class="banner-sub"></span></span>
@@ -110,6 +117,10 @@
     </div>
     <p id="dica-dia" class="suave pequeno">As marcações zeram sozinhas todo dia. A lista fica.</p>
     <div id="materias-estudo" hidden></div>
+    <div id="cabecalho-alimentacao" hidden>
+      <h2 id="fase-dia-alim" class="nome-treino"></h2>
+      <p id="missao-alim" class="contador-treino"></p>
+    </div>
     <div id="refeicoes-dia" hidden></div>
     <details id="criterio-estudo" class="criterio" hidden>
       <summary>Quando marcar um conteúdo como estudado?</summary>
@@ -433,6 +444,25 @@
   </section>
 
   <!-- TELA 3: item (projeto / objetivo / ideia) -->
+  <!-- TELA: como fazer um prato do cardápio -->
+  <section id="tela-receita" class="tela" hidden>
+    <header class="topo">
+      <button class="btn-icone btn-voltar" aria-label="Voltar">←</button>
+      <h1 class="titulo-menor">Como fazer</h1>
+      <span id="receita-refeicao" class="suave pequeno"></span>
+    </header>
+    <div id="receita-img" class="receita-img"></div>
+    <span id="receita-codigo" class="cod-ex"></span>
+    <h2 id="receita-nome" class="receita-nome"></h2>
+    <p id="receita-kcal" class="suave pequeno" hidden></p>
+    <h3 class="receita-sub">Ingredientes <span id="receita-fase" class="suave pequeno"></span></h3>
+    <ul id="receita-ingredientes" class="receita-ingredientes"></ul>
+    <h3 class="receita-sub">Modo de preparo</h3>
+    <ol id="receita-passos" class="receita-passos"></ol>
+    <p id="receita-nota" class="suave pequeno" hidden>* Sugestão de quantidade: o plano não define essa.</p>
+    <div class="botoes"><button id="receita-registrar" class="btn-primario">Registrar no dia</button></div>
+  </section>
+
   <section id="tela-item" class="tela" hidden>
     <header class="topo">
       <button class="btn-icone btn-voltar" aria-label="Voltar">←</button>
@@ -564,6 +594,17 @@
         <div id="grade-exercicios" class="grade-exercicios"></div>
       </div>
       <p id="exercicios-celular" class="suave" hidden>A troca de imagem fica disponível só no computador.</p>
+    </div>
+
+    <div class="bloco" id="bloco-receitas">
+      <h2>Imagens das receitas</h2>
+      <div id="receitas-pc">
+        <p class="suave">Igual aos exercícios: selecione várias imagens de uma vez, com o <b>código no nome do arquivo</b> (ex.: <code>AL01.jpg</code> ou <code>AL21 arroz frango.png</code>). Para trocar uma só, clique no prato. Passe o mouse em cima para ver o nome.</p>
+        <label class="btn-secundario">Enviar imagens<input id="entrada-receitas" type="file" accept="image/*" multiple hidden></label>
+        <p id="aviso-receitas" class="aviso" aria-live="polite"></p>
+        <div id="grade-receitas" class="grade-exercicios"></div>
+      </div>
+      <p id="receitas-celular" class="suave" hidden>A troca de imagem fica disponível só no computador.</p>
     </div>
 
     <div class="bloco">

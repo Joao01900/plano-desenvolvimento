@@ -358,3 +358,29 @@ select.campo { appearance: auto; }
 .previa-comida { width: 120px; height: 120px; border-radius: 12px; background: center/cover no-repeat; margin: 6px 0; }
 .refeicao .botoes { margin-top: 8px; }
 .txt-comida a { color: var(--acento); }
+/* Banner da Alimentação: arte em cima (se tiver) e a lista dos pratos do dia embaixo */
+.banner-alimentacao { flex-direction: column; align-items: stretch; gap: 8px; cursor: pointer; }
+.banner-alimentacao .banner-texto { width: 100%; }
+.capa-banner-alim { border-radius: 12px; background: center/cover no-repeat; min-height: 60px; }
+.banner-alimentacao.com-capa .banner-titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.cardapio-banner { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 2px; }
+.prato-banner { width: 100%; display: grid; grid-template-columns: 3.4em 1fr auto; gap: 8px; align-items: center; text-align: left; font: inherit; font-size: 14px; color: inherit; background: color-mix(in srgb, var(--bg) 55%, transparent); border: 0; border-radius: 10px; padding: 7px 10px; }
+.prato-banner:active { opacity: .7; }
+.prato-hora { font-size: 12px; color: var(--suave); font-variant-numeric: tabular-nums; }
+.prato-nome { font-weight: 600; overflow-wrap: anywhere; }
+.prato-ok { color: var(--suave); font-weight: 700; }
+.prato-banner.feito .prato-nome { color: var(--suave); text-decoration: line-through; font-weight: 500; }
+.prato-banner.feito .prato-ok { color: var(--acento); }
+/* Registro: nome do prato vira link para o "como fazer" */
+.link-receita { font: inherit; font-weight: 600; text-align: left; background: none; border: 0; padding: 0; color: var(--ink); }
+.link-receita:active { opacity: .6; }
+/* Tela "Como fazer" */
+.receita-img { width: 100%; aspect-ratio: 4 / 3; border-radius: 16px; background: var(--campo) center/cover no-repeat; display: grid; place-items: center; font-size: 28px; font-weight: 700; color: var(--suave); margin-bottom: 10px; }
+.receita-img.sem { border: 2px dashed var(--linha); max-height: 140px; aspect-ratio: auto; height: 120px; }
+.receita-nome { font-size: 20px; margin: 2px 0 4px; }
+.receita-sub { font-size: 15px; margin: 18px 0 6px; }
+.receita-ingredientes { list-style: none; margin: 0; padding: 0; }
+.receita-ingredientes li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--linha); }
+.receita-ingredientes li span:last-child { text-align: right; }
+.receita-passos { margin: 0; padding-left: 1.3em; display: grid; gap: 10px; line-height: 1.45; }
+#tela-receita .botoes { margin-top: 20px; }

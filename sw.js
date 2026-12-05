@@ -2,7 +2,7 @@
 // "Rede primeiro": se tiver internet pega a versão nova (é assim que o app se
 // atualiza sozinho quando o código muda no GitHub); se não, usa a cópia.
 
-const CACHE = 'plano-v26';
+const CACHE = 'plano-v27';
 const ARQUIVOS = [
   './', './index.html', './style.css', './config.js', './treino-plano.js', './estudo-plano.js', './alimentacao-plano.js', './dados.js', './conta.js',
   './sincronizacao.js', './interface.js', './manifest.json', './icone-192.png', './icone-512.png',
