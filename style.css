@@ -384,3 +384,10 @@ select.campo { appearance: auto; }
 .receita-ingredientes li span:last-child { text-align: right; }
 .receita-passos { margin: 0; padding-left: 1.3em; display: grid; gap: 10px; line-height: 1.45; }
 #tela-receita .botoes { margin-top: 20px; }
+/* Imagem com a ficha inteira (sem cortar) e visor em tela cheia */
+.receita-img:not(.sem) { aspect-ratio: auto; min-height: 200px; background-size: contain; background-color: #fff; cursor: zoom-in; }
+.cartao-ex .img-ex[style*="background-image"] { cursor: zoom-in; }
+.visor { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.92); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; overflow: auto; }
+.visor[hidden] { display: none; }
+.visor img { max-width: 100%; max-height: calc(100dvh - 60px); object-fit: contain; border-radius: 8px; background: #fff; }
+.visor-rodape { color: #ddd; font-size: 13px; margin: 8px 0 0; text-align: center; }

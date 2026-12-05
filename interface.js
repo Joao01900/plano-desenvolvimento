@@ -261,6 +261,17 @@
     }
   }
 
+  // ---------- Visor: imagem em tela cheia (toque para fechar) ----------
+  function abrirVisor(url, titulo) {
+    const v = $('visor');
+    $('visor-img').src = url;
+    $('visor-img').alt = titulo;
+    $('visor-titulo').textContent = titulo;
+    v.hidden = false;
+  }
+  $('visor').addEventListener('click', () => { $('visor').hidden = true; $('visor-img').src = ''; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('visor').hidden) $('visor').click(); });
+
   // ---------- Como fazer (receita de um prato do cardápio) ----------
   function abrirReceita(prato, refeicao) {
     const sit = AlimentacaoPlano.situacao();
@@ -270,6 +281,8 @@
     img.style.backgroundImage = url ? `url("${url}")` : '';
     img.classList.toggle('sem', !url);
     img.textContent = url ? '' : rc.codigo;
+    aplicarProporcao(img, url); // a ficha aparece inteira, sem cortar
+    img.onclick = url ? () => abrirVisor(url, rc.nome) : null;
     $('receita-refeicao').textContent = refeicao ? `${refeicao.nome} · ${refeicao.hora}` : '';
     $('receita-codigo').textContent = rc.codigo;
     $('receita-nome').textContent = rc.nome;
@@ -1530,8 +1543,11 @@
       const img = document.createElement('div');
       img.className = 'img-ex';
       const url = Dados.imagem(TreinoPlano.chaveImagem(ex.codigoImagem));
-      if (url) img.style.backgroundImage = `url("${url}")`;
-      else img.textContent = ex.codigoImagem;
+      if (url) {
+        img.style.backgroundImage = `url("${url}")`;
+        // Tocar na imagem abre ela em tela cheia (o resto do cartão continua marcando ✓)
+        img.addEventListener('click', (e) => { e.stopPropagation(); abrirVisor(url, `${ex.codigoImagem} · ${ex.nome}`); });
+      } else img.textContent = ex.codigoImagem;
       const txt = document.createElement('div');
       txt.className = 'txt-ex';
       const cod = document.createElement('span');
@@ -2025,7 +2041,7 @@
     for (const [codigo, arquivo] of pares) {
       aviso(av, `Enviando ${codigo} (${ok + 1} de ${pares.length})…`);
       try {
-        const url = await reduzirImagem(arquivo, 640);
+        const url = await reduzirImagem(arquivo, 1440); // fichas com texto: precisa de boa resolução
         await Conta.pedir('/imagem', { metodo: 'POST', dados: { id: AlimentacaoPlano.chaveImagem(codigo), url } });
         Dados.guardarImagem(AlimentacaoPlano.chaveImagem(codigo), url);
         ok++;
@@ -2078,7 +2094,7 @@
     for (const [codigo, arquivo] of pares) {
       aviso(el, `Enviando ${codigo} (${ok + 1} de ${pares.length})…`);
       try {
-        const url = await reduzirImagem(arquivo, 480);
+        const url = await reduzirImagem(arquivo, 1000); // as fichas têm texto: 1000 px para ler em tela cheia
         await Conta.pedir('/imagem', { metodo: 'POST', dados: { id: TreinoPlano.chaveImagem(codigo), url } });
         Dados.guardarImagem(TreinoPlano.chaveImagem(codigo), url);
         ok++;
