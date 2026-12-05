@@ -8,9 +8,9 @@
 // =====================================================
 
 const ORIGENS = ['https://joao01900.github.io'];
-const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota', 'filme', 'serie', 'jogo'];
-const IMAGENS = ['treino', 'estudo', 'leitura', 'filmes', 'jogos'];            // banners
-const IMAGEM_EXERCICIO = /^ex-EX\d{2}$/;           // imagens dos exercícios (ex-EX13)
+const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota', 'filme', 'serie', 'jogo', 'leitura', 'comida', 'alimentacao'];
+const IMAGENS = ['treino', 'estudo', 'alimentacao', 'leitura', 'filmes', 'jogos'];            // banners
+const IMAGEM_EXERCICIO = /^(ex|tb)-EX\d{2}$/;      // imagens dos exercícios (tb-EX13 = Treinamento Barou 90 dias; ex- = plano antigo)
 const IMAGEM_CAPA = /^capa-[A-Za-z0-9]{4,40}$/;     // capas dos livros (capa-<id do livro>)
 const LIMITE_LOTE = 300;               // registros recebidos por pedido (o app manda em lotes de 250)
 const LIMITE_PAGINA = 1000;            // registros devolvidos por página
@@ -113,10 +113,19 @@ function limpar(r) {
       horas: inteiro(r.horas), inicio: data(r.inicio), fim: data(r.fim),
     };
   }
+  if (r.tipo === 'comida') {
+    // Alimentação: o que comeu, quanto pesou, se trocou por outra coisa, e o link da foto no Drive
+    const foto = /^https:\/\/(drive|docs)\.google\.com\/[^\s"<>]{10,300}$/.test(r.foto || '') ? r.foto : '';
+    return {
+      ...base, dia: /^\d{4}-\d{2}-\d{2}$/.test(r.dia || '') ? r.dia : null, refeicao: texto(r.refeicao, 40),
+      planejado: texto(r.planejado, 160), planejadoNome: texto(r.planejadoNome, 160), nome: texto(r.nome, 160), peso: Math.max(0, Math.min(10000, Math.round(Number(r.peso) || 0))),
+      situacao: ['comeu', 'substituiu', 'nao'].includes(r.situacao) ? r.situacao : 'comeu', foto,
+    };
+  }
   if (r.tipo === 'nota') {
     return { ...base, livroId: texto(r.livroId, 64), texto: texto(r.texto, 5000), pagina: inteiro(r.pagina) };
   }
-  // treino / estudo: itens de checklist que zeram a cada dia
+  // treino / estudo / leitura / refeicao / comeu / alimentacao: itens com a data em que foram feitos
   return {
     ...base,
     texto: texto(r.texto, 300),
@@ -488,6 +497,23 @@ async function atender(request, env, responder) {
     await db.prepare(`INSERT INTO imagens (id, url, atualizado, versao) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET url = excluded.url, atualizado = excluded.atualizado, versao = excluded.versao`)
       .bind(id, url, agora, agora).run();
     return responder({ ok: true, url, agora });
+  }
+
+  // ---------- Foto da comida: vai direto para a pasta no Google Drive (pelo Apps Script da planilha) ----------
+  if (metodo === 'POST' && pathname === '/comida/foto') {
+    const id = String(dados.id || ''), nome = texto(dados.nome, 140).replace(/[\\/:*?"<>|]/g, '-');
+    const pasta = /^\d{4}-\d{2}$/.test(dados.pasta || '') ? dados.pasta : new Date().toISOString().slice(0, 7);
+    const foto = String(dados.dados || '');
+    if (!/^[A-Za-z0-9]{4,40}$/.test(id)) return responder({ erro: 'Registro inválido.' }, 400);
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(foto) || foto.length > LIMITE_IMAGEM) return responder({ erro: 'Foto inválida ou grande demais.' }, 400);
+    const url = await lerConfig(db, 'backup_url');
+    const segredo = await lerConfig(db, 'backup_segredo');
+    if (!url || !segredo) return responder({ erro: 'A planilha do Drive ainda não está ligada ao servidor.' }, 503);
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ segredo, acao: 'foto', nome: `${nome}.jpg`, pasta, dados: foto.split(',')[1] }) });
+    const corpo = await r.json().catch(() => ({}));
+    if (!corpo.ok || !corpo.url) return responder({ erro: corpo.erro || 'O Drive não aceitou a foto agora. Tento de novo depois.' }, 502);
+    return responder({ ok: true, url: corpo.url });
   }
 
   // ---------- Planilha: enviar agora / ver quando foi a última ----------
