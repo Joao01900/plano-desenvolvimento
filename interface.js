@@ -277,14 +277,15 @@
     const sit = AlimentacaoPlano.situacao();
     const rc = AlimentacaoPlano.receita(prato.nome, sit.fase);
     const img = $('receita-img');
-    const url = Dados.imagem(AlimentacaoPlano.chaveImagem(rc.codigo));
+    const url = Dados.imagem(rc.chave);
     img.style.backgroundImage = url ? `url("${url}")` : '';
     img.classList.toggle('sem', !url);
-    img.textContent = url ? '' : rc.codigo;
+    img.textContent = url ? '' : (rc.codigo || 'Sem ficha ainda');
     aplicarProporcao(img, url); // a ficha aparece inteira, sem cortar
     img.onclick = url ? () => abrirVisor(url, rc.nome) : null;
     $('receita-refeicao').textContent = refeicao ? `${refeicao.nome} · ${refeicao.hora}` : '';
     $('receita-codigo').textContent = rc.codigo;
+    $('receita-codigo').hidden = !rc.codigo;
     $('receita-nome').textContent = rc.nome;
     $('receita-kcal').hidden = !rc.kcal;
     $('receita-kcal').textContent = rc.kcal ? `≈ ${rc.kcal} kcal (estimativa do plano)` : '';
@@ -2018,19 +2019,20 @@
   function desenharGradeReceitas() {
     const grade = $('grade-receitas');
     grade.innerHTML = '';
-    for (const codigo of AlimentacaoPlano.codigos()) {
-      const url = Dados.imagem(AlimentacaoPlano.chaveImagem(codigo));
+    for (const it of AlimentacaoPlano.itensImagem()) {
+      const url = Dados.imagem(it.chave);
       const rot = document.createElement('label');
       rot.className = `mini-ex${url ? '' : ' sem'}`;
-      rot.title = `${codigo} · ${AlimentacaoPlano.nomeDoCodigo(codigo)} — clique para trocar`;
+      rot.title = `${it.codigo ? it.codigo + ' · ' : ''}${it.nome} — clique para trocar`;
       const img = document.createElement('div');
       img.className = 'img-ex';
       if (url) img.style.backgroundImage = `url("${url}")`;
       const legenda = document.createElement('span');
-      legenda.textContent = codigo;
+      legenda.className = 'legenda-prato';
+      legenda.textContent = it.codigo || it.nome;
       const inp = document.createElement('input');
       inp.type = 'file'; inp.accept = 'image/*'; inp.hidden = true;
-      inp.addEventListener('change', () => { const f = inp.files[0]; inp.value = ''; if (f) enviarReceitas([[codigo, f]]); });
+      inp.addEventListener('change', () => { const f = inp.files[0]; inp.value = ''; if (f) enviarReceitas([[it, f]]); });
       rot.append(img, legenda, inp);
       grade.append(rot);
     }
@@ -2038,32 +2040,35 @@
   async function enviarReceitas(pares) {
     const av = $('aviso-receitas');
     let ok = 0;
-    for (const [codigo, arquivo] of pares) {
-      aviso(av, `Enviando ${codigo} (${ok + 1} de ${pares.length})…`);
+    for (const [it, arquivo] of pares) {
+      const rotulo = it.codigo || it.nome;
+      aviso(av, `Enviando ${rotulo} (${ok + 1} de ${pares.length})…`);
       try {
         const url = await reduzirImagem(arquivo, 1440); // fichas com texto: precisa de boa resolução
-        await Conta.pedir('/imagem', { metodo: 'POST', dados: { id: AlimentacaoPlano.chaveImagem(codigo), url } });
-        Dados.guardarImagem(AlimentacaoPlano.chaveImagem(codigo), url);
+        await Conta.pedir('/imagem', { metodo: 'POST', dados: { id: it.chave, url } });
+        Dados.guardarImagem(it.chave, url);
         ok++;
-      } catch (e) { aviso(av, `${codigo}: ${e.message}`, true); return; }
+      } catch (e) { aviso(av, `${rotulo}: ${e.message}`, true); return 0; }
     }
     desenharGradeReceitas();
     aviso(av, `${ok} imagem(ns) enviada(s).`);
+    return ok;
   }
-  $('entrada-receitas').addEventListener('change', () => {
+  // Vários arquivos: AL01–AL18 pelo código; os outros pratos pelo NOME do arquivo
+  $('entrada-receitas').addEventListener('change', async () => {
     const arquivos = [...$('entrada-receitas').files];
     $('entrada-receitas').value = '';
-    const validos = new Set(AlimentacaoPlano.codigos());
-    const pares = [], ignorados = [];
+    const pares = [], fora = [], ignorados = [];
     for (const f of arquivos) {
-      const m = f.name.toUpperCase().match(/AL\s*-?\s*(\d{1,2})/);
-      const codigo = m ? `AL${m[1].padStart(2, '0')}` : null;
-      if (codigo && validos.has(codigo)) pares.push([codigo, f]); else ignorados.push(f.name);
+      const it = AlimentacaoPlano.casarArquivo(f.name);
+      if (!it) ignorados.push(f.name);
+      else { pares.push([it, f]); if (it.foraDoCardapio) fora.push(it.codigo || it.nome); }
     }
-    if (!pares.length) { aviso($('aviso-receitas'), `Nenhum arquivo tem um código (AL01 a ${AlimentacaoPlano.codigos().at(-1)}) no nome.`, true); return; }
-    enviarReceitas(pares).then(() => {
-      if (ignorados.length) aviso($('aviso-receitas'), `${pares.length} enviada(s). Sem código no nome, ignorei: ${ignorados.join(', ')}`, true);
-    });
+    if (!pares.length) { aviso($('aviso-receitas'), 'Não reconheci nenhum arquivo. Use o código (AL01…AL18) ou o nome do prato no nome do arquivo.', true); return; }
+    const ok = await enviarReceitas(pares);
+    if (!ok) return;
+    const extra = [fora.length && `${fora.length} não estão no cardápio (guardadas para depois: ${fora.join(', ')})`, ignorados.length && `não reconheci: ${ignorados.join(', ')}`].filter(Boolean);
+    if (extra.length) aviso($('aviso-receitas'), `${ok} enviada(s). ${extra.join('. ')}.`, true);
   });
 
   // Grade com todos os códigos: mostra quais já têm imagem

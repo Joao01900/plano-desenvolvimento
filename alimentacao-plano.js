@@ -3,11 +3,11 @@
 // 3 fases de 30 dias. Cada fase tem um cardápio por dia da semana.
 // Dia 1 = segunda-feira 07/12/2026 (o mesmo início do treino).
 //
-// Cada prato tem um CÓDIGO (AL01…). A imagem do prato é enviada em
-// Configurações → "Imagens das receitas" (arquivo com o código no nome,
-// ex.: AL19.jpg), igual às imagens dos exercícios.
-//   AL01–AL18 = os códigos do plano (vitaminas, sucos e sanduíches)
-//   AL19 em diante = os outros pratos do cardápio (códigos criados no app)
+// IMAGENS (fichas "como fazer"): enviadas em Configurações → "Imagens das receitas".
+//   AL01–AL18 (vitaminas, sucos, sanduíches): ligadas pelo código.
+//   Os outros pratos: ligados pelo NOME do arquivo (ex.: AL24_Arroz_feijao_frango_e_cenoura.png),
+//   porque o catálogo das fichas tem numeração própria. Os códigos das fichas
+//   recebidas ficam em CODIGO_FICHA. "com", "e", "de"… são ignorados ao comparar nomes.
 //
 // "Como fazer": cada prato é montado pelos ingredientes que ele tem.
 // Cada ingrediente tem o modo de preparo e a quantidade de referência
@@ -160,8 +160,17 @@ const AlimentacaoPlano = (() => {
     'Sanduíche de carne e queijo': { itens: ['pao', 'carneMoida', 'queijo'], passos: ['Recheie o pão com a carne moída refogada e o queijo. Aquecido, o queijo derrete.', MARMITA], base: ['carneMoida'] },
     'Pão com pasta de amendoim': { base: ['pao', 'pastaAmendoim'] },
   };
-  const CODIGO_PRATO = {};
-  PRATOS.forEach((n, i) => { CODIGO_PRATO[n] = `AL${String(19 + i).padStart(2, '0')}`; });
+  // Códigos das fichas já recebidas (pratos sem ficha ainda ficam sem código)
+  const CODIGO_FICHA = {
+    'Arroz, feijão, frango e cenoura': 'AL24', 'Arroz, feijão, carne assada e salada': 'AL36',
+    'Arroz, feijão, frango e brócolis': 'AL39', 'Arroz, feijão, carne assada e legumes': 'AL60',
+    'Macarrão, carne e salada': 'AL69',
+  };
+  const PALAVRAS_VAZIAS = new Set(['com', 'e', 'de', 'do', 'da', 'a', 'o', 'ao', 'à']);
+  const slug = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  // Chave de comparação: "Macarrão com carne e salada" = "Macarrão, carne e salada"
+  const chaveNome = (t) => slug(t).split('-').filter((w) => w && !PALAVRAS_VAZIAS.has(w)).join('-');
+  const PRATO_DA_CHAVE = new Map(PRATOS.map((n) => [chaveNome(n), n]));
 
   // ---------- Cardápio: [café, lanche da manhã, almoço, lanche da tarde, jantar], segunda → domingo ----------
   const SEMANAS = [
@@ -209,20 +218,20 @@ const AlimentacaoPlano = (() => {
   function receita(nome, fase = 1) {
     const f = Math.min(Math.max(fase, 1), 3) - 1;
     const doPlano = RECEITAS[NOME_PARA_RECEITA[nome]] || Object.values(RECEITAS).find((r) => r.nome === nome);
-    const codigo = NOME_PARA_RECEITA[nome] || CODIGO_PRATO[nome] || (doPlano && Object.keys(RECEITAS).find((k) => RECEITAS[k] === doPlano));
+    const codigo = codigoDe(nome);
     const especial = ESPECIAIS[nome] || doPlano;
     // Receita fixa (vitaminas, sucos, sanduíches): os ingredientes já vêm com a quantidade
     if (especial && especial.itens) {
       const passos = [...especial.passos];
       // Quando o sanduíche usa algo preparado antes (frango desfiado, carne moída), mostra como fazer
       for (const k of especial.base || []) passos.unshift(`${ING[k].nome}: ${ING[k].preparo}`);
-      return { codigo, nome, kcal: especial.kcal || null, ingredientes: especial.itens.map((t) => (ING[t] ? { nome: ING[t].nome, qtd: ING[t].qtd[f] } : { nome: t, qtd: '' })), passos };
+      return { codigo, chave: chaveImagemPrato(nome), nome, kcal: especial.kcal || null, ingredientes: especial.itens.map((t) => (ING[t] ? { nome: ING[t].nome, qtd: ING[t].qtd[f] } : { nome: t, qtd: '' })), passos };
     }
     const chaves = especial && especial.base ? especial.base : ingredientesDoNome(nome);
     const ingredientes = chaves.map((k) => ({ nome: ING[k].nome, qtd: ING[k].qtd[f] }));
     const passos = chaves.map((k) => `${ING[k].nome}: ${ING[k].preparo}`);
     if (chaves.length > 1) passos.push('Monte o prato com as quantidades da lista acima.');
-    return { codigo, nome, kcal: null, ingredientes, passos };
+    return { codigo, chave: chaveImagemPrato(nome), nome, kcal: null, ingredientes, passos };
   }
 
   // ---------- O dia ----------
@@ -233,9 +242,7 @@ const AlimentacaoPlano = (() => {
     const pratos = SEMANAS[fase - 1][semana];
     return REFEICOES.map((r) => {
       const nome = r.chave === 'ceia' ? RECEITAS[VITAMINA_DA_SEMANA[semana]].nome : pratos[ORDEM.indexOf(r.chave)];
-      const codigo = r.chave === 'ceia' ? VITAMINA_DA_SEMANA[semana] : (NOME_PARA_RECEITA[nome] || CODIGO_PRATO[nome]);
-      const slug = nome.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      return { ...r, planejados: [{ nome, codigo, peso: 0, chave: `${r.chave}--${slug}` }] };
+      return { ...r, planejados: [{ nome, codigo: codigoDe(nome), peso: 0, chave: `${r.chave}--${slug(nome)}` }] };
     });
   }
 
@@ -251,15 +258,43 @@ const AlimentacaoPlano = (() => {
     return { dia, fase: fase.numero, nomeFase: fase.nome, objetivo: fase.objetivo, missao, texto };
   }
 
-  // Todos os códigos (para a grade de imagens em Configurações)
-  function codigos() { return [...Object.keys(RECEITAS), ...PRATOS.map((n) => CODIGO_PRATO[n])]; }
-  function nomeDoCodigo(codigo) {
-    if (RECEITAS[codigo]) return RECEITAS[codigo].nome;
-    return PRATOS.find((n) => CODIGO_PRATO[n] === codigo) || codigo;
+  // ---------- Códigos e imagens ----------
+  const codigoDoPlano = (nome) => NOME_PARA_RECEITA[nome] || Object.keys(RECEITAS).find((k) => RECEITAS[k].nome === nome) || '';
+  function codigoDe(nome) {
+    const doPlano = codigoDoPlano(nome);
+    if (doPlano) return doPlano;
+    return CODIGO_FICHA[nome] || '';
+  }
+  // AL01–AL18: "al-AL01". Outros pratos: pelo nome ("al-arroz-feijao-frango-cenoura")
+  function chaveImagemPrato(nome) {
+    const doPlano = codigoDoPlano(nome);
+    return doPlano ? `${PREFIXO_IMAGEM}-${doPlano}` : `${PREFIXO_IMAGEM}-${chaveNome(nome)}`;
   }
   const chaveImagem = (codigo) => `${PREFIXO_IMAGEM}-${codigo}`;
+  // Tudo que pode ter imagem (para a grade em Configurações)
+  function itensImagem() {
+    return [
+      ...Object.keys(RECEITAS).map((c) => ({ chave: chaveImagem(c), codigo: c, nome: RECEITAS[c].nome })),
+      ...PRATOS.map((n) => ({ chave: chaveImagemPrato(n), codigo: codigoDe(n), nome: n })),
+    ];
+  }
+  // Nome do arquivo → onde a imagem vai. "AL24_Arroz_feijao_frango_e_cenoura.png"
+  //   { chave, codigo, nome } se for do cardápio; { chave, codigo, nome, foraDoCardapio: true } se não for
+  function casarArquivo(arquivo) {
+    const base = arquivo.replace(/\.[a-z0-9]+$/i, '');
+    const m = base.match(/^\s*AL\s*-?\s*(\d{1,3})/i);
+    const codigo = m ? `AL${m[1].padStart(2, '0')}` : '';
+    if (codigo && RECEITAS[codigo]) return { chave: chaveImagem(codigo), codigo, nome: RECEITAS[codigo].nome };
+    const resto = base.replace(/^\s*AL\s*-?\s*\d{1,3}[\s_-]*/i, '').replace(/_/g, ' ');
+    const k = chaveNome(resto);
+    if (!k) return null;
+    const prato = PRATO_DA_CHAVE.get(k);
+    if (prato) return { chave: chaveImagemPrato(prato), codigo, nome: prato };
+    if (!codigo) return null; // sem código e sem prato do cardápio: não sei o que é
+    return { chave: `${PREFIXO_IMAGEM}-${k}`, codigo, nome: resto, foraDoCardapio: true };
+  }
   const nomeRefeicao = (chave) => (REFEICOES.find((r) => r.chave === chave) || {}).nome || chave;
   const temCardapio = () => true;
 
-  return { doDia, receita, situacao, codigos, nomeDoCodigo, chaveImagem, nomeRefeicao, temCardapio, REFEICOES, INICIO, TOTAL_DIAS, _ingredientesDoNome: ingredientesDoNome, _PRATOS: PRATOS, _SEMANAS: SEMANAS };
+  return { doDia, receita, situacao, itensImagem, casarArquivo, chaveImagem, chaveImagemPrato, nomeRefeicao, temCardapio, REFEICOES, INICIO, TOTAL_DIAS, _ingredientesDoNome: ingredientesDoNome, _PRATOS: PRATOS, _SEMANAS: SEMANAS };
 })();
