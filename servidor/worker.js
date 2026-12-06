@@ -10,7 +10,8 @@
 const ORIGENS = ['https://joao01900.github.io'];
 const TIPOS = ['item', 'treino', 'estudo', 'livro', 'nota', 'filme', 'serie', 'jogo', 'leitura', 'comida', 'alimentacao'];
 const IMAGENS = ['treino', 'estudo', 'alimentacao', 'leitura', 'filmes', 'jogos'];            // banners
-const IMAGEM_EXERCICIO = /^((ex|tb)-EX|al-AL)\d{2}$/; // imagens dos exercícios (tb-EX13 = Treinamento Barou; ex- = plano antigo) e das receitas (al-AL21)
+const IMAGEM_EXERCICIO = /^((ex|tb)-EX|al-AL)\d{2}$/; // imagens dos exercícios (tb-EX13 = Treinamento Barou; ex- = plano antigo) e das receitas do plano (al-AL06)
+const IMAGEM_PRATO = /^al-[a-z0-9]+(-[a-z0-9]+){0,15}$/; // fichas dos pratos, pelo nome (al-arroz-feijao-frango-cenoura)
 const IMAGEM_CAPA = /^capa-[A-Za-z0-9]{4,40}$/;     // capas dos livros (capa-<id do livro>)
 const LIMITE_LOTE = 300;               // registros recebidos por pedido (o app manda em lotes de 250)
 const LIMITE_PAGINA = 1000;            // registros devolvidos por página
@@ -407,7 +408,7 @@ async function atender(request, env, responder) {
   // Troca a imagem de um banner (o app só mostra essa opção no PC)
   if (metodo === 'POST' && pathname === '/imagem') {
     const id = String(dados.id);
-    if (!IMAGENS.includes(id) && !IMAGEM_EXERCICIO.test(id) && !IMAGEM_CAPA.test(id)) return responder({ erro: 'Banner inválido.' }, 400);
+    if (!IMAGENS.includes(id) && !IMAGEM_EXERCICIO.test(id) && !IMAGEM_PRATO.test(id) && !IMAGEM_CAPA.test(id)) return responder({ erro: 'Banner inválido.' }, 400);
     const agora = Date.now();
     if (!dados.url) {
       // Remover: guarda vazio para os outros aparelhos saberem que saiu
