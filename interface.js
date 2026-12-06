@@ -67,9 +67,8 @@
   function textoProgresso(tipo) {
     if (tipo === 'estudo') {
       const hoje = EstudoPlano.doDia();
-      const nomes = hoje.materias.map((m) => m.nome.split(' ')[0]);
       const geral = Dados.progressoMaterias(EstudoPlano.todas());
-      return `${hoje.dia} · ${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)} — ${geral.feitos} de ${geral.total} conteúdos`;
+      return `${hoje.dia} · ${hoje.resumo} — ${geral.feitos} de ${geral.total} aulas`;
     }
     const { feitos, total } = Dados.progresso(tipo);
     if (tipo === 'alimentacao') {
@@ -1571,7 +1570,7 @@
   // Estudo: matérias do dia (ou todas). Em cada uma: próximo conteúdo,
   // o que falta estudar e o que já foi (com a data).
   let modoEstudo = 'hoje';
-  const abertas = new Set();
+  const abertas = new Set(['hoje']); // a aula do dia já abre aberta
   const dataCurta = (iso) => iso.split('-').reverse().slice(0, 2).join('/');
 
   function linhaConteudo(c, reg, proximo) {
@@ -1600,10 +1599,10 @@
   function desenharEstudo() {
     const hoje = EstudoPlano.doDia();
     const materias = modoEstudo === 'hoje' ? hoje.materias : EstudoPlano.todas();
-    $('nome-estudo').textContent = modoEstudo === 'hoje' ? `${hoje.dia} · ${hoje.materias.map((m) => m.nome).join(', ')}` : 'Todas as matérias';
+    $('nome-estudo').textContent = modoEstudo === 'hoje' ? hoje.titulo : 'Todos os módulos';
     const geral = Dados.progressoMaterias(EstudoPlano.todas());
     $('barra-estudo').style.width = `${(geral.feitos / geral.total) * 100}%`;
-    $('numero-estudo').textContent = `Formação: ${geral.feitos} de ${geral.total} conteúdos (${Math.round((geral.feitos / geral.total) * 100)}%)`;
+    $('numero-estudo').textContent = `Formação: ${geral.feitos} de ${geral.total} aulas (${Math.round((geral.feitos / geral.total) * 100)}%)`;
     marcarSegmento('seg-estudo', modoEstudo);
 
     const caixa = $('materias-estudo');
@@ -1634,7 +1633,7 @@
       barra.append(cheia);
       const prox = document.createElement('span');
       prox.className = 'suave pequeno';
-      prox.textContent = pendentes.length ? `Próximo: ${pendentes[0].nome}` : 'Matéria concluída ✓';
+      prox.textContent = pendentes.length ? `Próxima: ${pendentes[0].nome}` : (m.chave === 'hoje' ? 'Tudo feito hoje ✓' : 'Módulo concluído ✓');
       sum.append(topo, barra, prox);
       det.append(sum);
 
@@ -1643,13 +1642,13 @@
       obj.textContent = m.objetivo;
       det.append(obj);
       if (pendentes.length) {
-        const t = document.createElement('h4'); t.textContent = `Falta estudar (${pendentes.length})`;
+        const t = document.createElement('h4'); t.textContent = `Falta concluir (${pendentes.length})`;
         const ul = document.createElement('ul'); ul.className = 'lista-conteudos';
         pendentes.forEach((c, i) => ul.append(linhaConteudo(c, null, i === 0)));
         det.append(t, ul);
       }
       if (feitos.length) {
-        const t = document.createElement('h4'); t.textContent = `Já estudado (${feitos.length})`;
+        const t = document.createElement('h4'); t.textContent = `Concluído (${feitos.length})`;
         const ul = document.createElement('ul'); ul.className = 'lista-conteudos';
         feitos.forEach((c) => ul.append(linhaConteudo(c, Dados.conteudoEstudado(c.id), false)));
         det.append(t, ul);
@@ -1688,7 +1687,7 @@
       return;
     }
     if (ehEstudo) {
-      $('dica-dia').textContent = 'Toque na matéria para ver os conteúdos. O que você marcar como estudado fica marcado de vez.';
+      $('dica-dia').textContent = 'Toque na aula para marcar como concluída. O que você marcar fica marcado de vez.';
       desenharEstudo();
       return;
     }
