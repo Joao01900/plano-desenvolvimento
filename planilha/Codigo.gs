@@ -40,9 +40,19 @@ function resposta(obj) {
 
 // ---------- Ajudantes ----------
 const NOMES_MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-const MATERIAS = { ingles: 'Inglês', psicologia: 'Psicologia', economia: 'Economia', financas: 'Finanças', administracao: 'Administração empresarial',
-  programacao: 'Programação e automação', dados: 'Análise de dados', ciber: 'Cibersegurança', comunicacao: 'Comunicação e liderança', estrategia: 'Estratégia' };
-const TOTAL_CONTEUDOS = 83; // conteúdos na grade de estudos do app
+// Formação de 90 aulas: módulo de cada aula (pelo número)
+const MODULOS = [[8, 'Pensamento Computacional'], [16, 'Conceitos de Computação'], [36, 'Práticas de Programação'], [44, 'Sistemas Operacionais'],
+  [54, 'Infraestrutura de TI'], [74, 'Ciência de Dados'], [84, 'Fundamentos da Administração'], [90, 'Projeto Integrador']];
+const TOTAL_AULAS = 90;
+function moduloDoEstudo(id) {
+  const s = /^estudo-simulado-(\d+)/.exec(id);
+  if (s) return 'Simulado da semana ' + s[1];
+  const a = /^estudo-aula-(\d+)/.exec(id);
+  if (!a) return 'Estudo';
+  const n = Number(a[1]);
+  for (let i = 0; i < MODULOS.length; i++) if (n <= MODULOS[i][0]) return MODULOS[i][1];
+  return 'Estudo';
+}
 const CATEGORIA = { projeto: 'projeto', objetivo: 'objetivo', ideia: 'ideia' };
 const CORES = { titulo: '#1f6f5c', cabecalho: '#e7f1ee', lado: '#fff7e6' };
 
@@ -78,9 +88,8 @@ function montarEventos(registros) {
   });
 
   registros.forEach(function (r) {
-    if (r.tipo === 'estudo' && r.feitoEm && /^estudo-/.test(r.id)) {
-      const m = r.id.split('-')[1];
-      add(r.feitoEm, 'Estudo', MATERIAS[m] || m, r.texto, 'estudo');
+    if (r.tipo === 'estudo' && r.feitoEm && /^estudo-(aula|simulado)-/.test(r.id)) {
+      add(r.feitoEm, 'Estudo', moduloDoEstudo(r.id), r.texto, /^estudo-aula-/.test(r.id) ? 'estudo' : 'simulado');
     } else if (r.tipo === 'livro') {
       const nome = r.titulo + (r.autor ? ' (' + r.autor + ')' : '');
       if (r.inicio) add(r.inicio, 'Leitura', 'Começou a ler', nome);
@@ -138,12 +147,12 @@ function situacaoAtual(registros) {
   de('item').filter(function (i) { return i.status === 'desenvolvimento'; }).forEach(function (i) {
     linhas.push(['Em desenvolvimento', i.titulo, CATEGORIA[i.categoria] || '']);
   });
-  const estudados = de('estudo').filter(function (e) { return e.feitoEm && /^estudo-/.test(e.id); }).length;
+  const estudados = de('estudo').filter(function (e) { return e.feitoEm && /^estudo-aula-/.test(e.id); }).length;
   linhas.push(['🔥 Treino', sequencia(registros, 'treino') + ' dia(s) seguidos', '']);
   linhas.push(['🔥 Estudo', sequencia(registros, 'estudo') + ' dia(s) seguidos', '']);
   linhas.push(['🔥 Alimentação', sequencia(registros, 'alimentacao') + ' dia(s) seguidos', '']);
   linhas.push(['🔥 Leitura', sequencia(registros, 'leitura') + ' dia(s) seguidos', '']);
-  linhas.push(['Grade de estudos', estudados + ' de ' + TOTAL_CONTEUDOS + ' conteúdos', Math.round(pct(estudados, TOTAL_CONTEUDOS) * 100) + '%']);
+  linhas.push(['Formação (90 aulas)', estudados + ' de ' + TOTAL_AULAS + ' aulas', Math.round(pct(estudados, TOTAL_AULAS) * 100) + '%']);
   return linhas;
 }
 
@@ -190,7 +199,8 @@ function escreverLista(aba, mes, eventos) {
   const conta = function (c) { return eventos.filter(function (e) { return e.conta === c; }).length; };
   const resumo = [
     ['Dias de treino', conta('treino')],
-    ['Conteúdos estudados', conta('estudo')],
+    ['Aulas concluídas', conta('estudo')],
+    ['Simulados feitos', conta('simulado')],
     ['Livros terminados', conta('livro')],
     ['Anotações de leitura', conta('nota')],
     ['Filmes assistidos', conta('filme')],
@@ -268,4 +278,11 @@ function escreverAlimentacao(registros) {
   }
   aba.setFrozenRows(1);
   aba.autoResizeColumns(1, 7);
+}
+
+// Rodar uma vez no editor quando o Google pedir permissão de novo:
+// cria (ou acha) a pasta das fotos do mês e, com isso, o Google pede o acesso de criar no Drive.
+function autorizarDrive() {
+  const p = pastaFotos(Utilities.formatDate(new Date(), fuso(), 'yyyy-MM'));
+  Logger.log('Pasta pronta: ' + p.getName());
 }
